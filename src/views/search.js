@@ -8,7 +8,6 @@ let showAll = false, lastRoutes = null;
 const uniq = (a) => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y, 'uk'));
 const thead = (...c) => h('thead', {}, h('tr', {}, c.map((t) => h('th', {}, t))));
 
-// Підсвітка без RegExp (немає ReDoS) і без innerHTML.
 function highlight(text, q) {
   if (!q || q.length < 2) return text;
   const out = [], lo = text.toLowerCase();
@@ -86,7 +85,9 @@ function populate() {
   fillSelect($('#whFilter'), 'Усі склади', uniq(state.schedules.map((s) => s.warehouse)));
   fillSelect($('#originFilter'), 'Усі напрямки', uniq(state.routes.map((r) => r.origin)));
   const names = uniq(state.cities.map((c) => c.city_name.trim()));
-  $('#cityList').replaceChildren(names.map((n) => h('option', { value: n })));
+  
+  // Видалили заповнення #cityList (datalist), бо його більше немає в HTML
+
   const step = Math.max(1, Math.floor(names.length / 6));
   $('#quickCities').replaceChildren(h('span', { class: 'muted' }, 'Приклади:'),
     names.filter((_, i) => i % step === 0).slice(0, 6).map((n) => h('button', { class: 'chip btn-chip', type: 'button', onclick: () => setQuery(n) }, n)));
