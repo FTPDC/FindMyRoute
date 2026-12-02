@@ -39,7 +39,14 @@ function loginCard() {
     btn.disabled = false;
   } }, field('Email', 'email', '', { type: 'email', required: true, autocomplete: 'username' }),
     field('Пароль', 'password', '', { type: 'password', required: true, autocomplete: 'current-password', maxlength: 200 }), err, btn);
-  return h('div', { class: 'card narrow' }, h('h2', {}, 'Вхід для адміністратора'), form);
+   const requestLink = h('a', {
+    href: 'https://forms.gle/M7DaeKiUe1j81dje9',
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    class: 'link',
+    style: 'text-align:center; display:block; margin-top:4px;'
+  }, 'Немає облікового запису? Подати заявку на доступ');
+  return h('div', { class: 'card narrow' }, h('h2', {}, 'Вхід для адміністратора'), form, requestLink);
 }
 
 function dashboard() {
