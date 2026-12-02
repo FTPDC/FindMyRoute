@@ -2,6 +2,20 @@
 export const $ = (sel, root = document) => root.querySelector(sel);
 const PROPS = new Set(['value', 'checked', 'disabled', 'selected']);
 
+const _origReplaceChildren = Element.prototype.replaceChildren;
+Element.prototype.replaceChildren = function (...kids) {
+  const flat = [];
+  for (const kid of kids.flat(Infinity)) {
+    if (kid != null && kid !== false) flat.push(kid);
+  }
+  return _origReplaceChildren.apply(this, flat);
+};
+
+export function setKids(el, ...kids) {
+  el.replaceChildren(...kids);
+  return el;
+}
+
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
