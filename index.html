@@ -11,6 +11,7 @@
 <header class="topbar">
     <div class="container bar">
         <div class="brand">
+            <!-- Повернули стару іконку -->
             <span class="logo">
                 <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path>
@@ -34,11 +35,19 @@
                 <div><h2>Знайти графік доставки</h2><p class="muted">Місто, селище або № маршруту</p></div>
                 <span class="badge">Київ: <b id="clock">--:--</b></span>
             </div>
-            <div class="search">
-                <!-- Прибрали list="cityList" -->
-                <input id="searchInput" type="search" maxlength="100" autocomplete="off" placeholder="Наприклад: Дунаївці, Конотоп або № 3">
-                <button id="clearBtn" class="btn sm hidden" type="button">Очистити</button>
+            
+            <!-- Поле пошуку з іконкою та кастомним автокомплітом -->
+            <div class="search-wrapper">
+                <div class="search">
+                    <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                    <input id="searchInput" type="text" maxlength="100" autocomplete="off" placeholder="Наприклад: Дунаївці, Конотоп або № 3">
+                    <button id="clearBtn" class="btn sm hidden" type="button">Очистити</button>
+                </div>
+                <div id="autocompleteDropdown" class="autocomplete-list hidden"></div>
             </div>
+
             <div id="quickCities" class="row wrap"></div>
             <div class="grid3">
                 <label class="field"><span>Склад</span><select id="whFilter"></select></label>
