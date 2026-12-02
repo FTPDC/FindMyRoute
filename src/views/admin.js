@@ -25,7 +25,6 @@ export function renderAdmin() {
   if (!state.isAdmin) return v.replaceChildren(h('div', { class: 'card narrow' }, h('h2', {}, 'Немає доступу'),
     h('p', { class: 'muted' }, 'Обліковий запис не входить до списку адміністраторів.'), h('button', { class: 'btn', onclick: () => api.signOut() }, 'Вийти')));
   v.replaceChildren(dashboard());
-  loadAudit();
   if (selected) mountPicker();
 }
 
@@ -62,9 +61,9 @@ function dashboard() {
   return h('div', { class: 'stack' },
     h('div', { class: 'card row between' }, h('div', {}, h('b', {}, state.user.email), h('div', { class: 'muted' }, 'Адміністратор')),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: newRouteDialog }, '+ Новий маршрут'), h('button', { class: 'btn', onclick: () => api.signOut() }, 'Вийти'))),
-    h('div', { class: 'admin-grid' }, h('aside', { class: 'card' }, h('h3', {}, `Маршрути (${state.routes.length})`), filter, list), editor),
-    h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', {}, 'Журнал змін'), h('button', { class: 'link', onclick: loadAudit }, 'Оновити')),
-      h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Час', 'Користувач', 'Дія', 'Об’єкт', 'Деталі'].map((t) => h('th', {}, t)))), h('tbody', { id: 'auditBody' })))));
+    h('div', { class: 'admin-grid' }, h('aside', { class: 'card' }, h('h3', {}, `Маршрути (${state.routes.length})`), filter, list), editor)
+    // Блок Журналу змін повністю видалено
+  );
 }
 
 function routeEditor(r) {
@@ -116,16 +115,6 @@ function mountPicker() {
   });
 }
 
-async function loadAudit() {
-  const body = $('#auditBody'); if (!body) return;
-  try {
-    const rows = await api.loadAudit();
-    body.replaceChildren(rows.length ? rows.map((l) => h('tr', {}, h('td', {}, new Date(l.created_at).toLocaleString('uk-UA')), h('td', {}, l.user_email || '—'),
-      h('td', {}, l.action), h('td', {}, l.entity_type), h('td', { class: 'mono muted' }, JSON.stringify(l.details).slice(0, 120))))
-      : h('tr', {}, h('td', { colspan: 5, class: 'muted' }, 'Записів ще немає')));
-  } catch (e) { console.error(e); }
-}
-
 function newRouteDialog() {
   const dlg = h('dialog', {}), form = h('form', { class: 'stack', onsubmit: submit });
   async function submit(e) {
@@ -141,7 +130,7 @@ function newRouteDialog() {
       if (sched.warehouse) await api.insertRow('route_schedules', { ...sched, route_id: created.id });
       if (cities.length) await api.insertMany('route_cities', cities.map((city_name) => ({ route_id: created.id, city_name })));
       selected = created.id; dlg.close(); toast(`Маршрут №${route.route_number} створено`, 'success'); await reload();
-    } catch (err) { fail(err); if (created) await api.deleteRow('routes', created.id).catch(() => {}); } // відкат
+    } catch (err) { fail(err); if (created) await api.deleteRow('routes', created.id).catch(() => {}); } 
   }
   form.append(h('h3', {}, 'Новий маршрут'),
     h('div', { class: 'grid2' }, field('№ *', 'n', '', { type: 'number', min: 1, max: 9999, required: true }), field('Звідки *', 'o', '', { required: true })),
