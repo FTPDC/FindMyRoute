@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>FindMyRoute — графіки доставки</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧭</text></svg>">
+</head>
+<body>
+<header class="topbar">
+    <div class="container bar">
+        <div class="brand">
+            <span class="logo">🧭</span>
+            <div><h1>FindMyRoute</h1><p>Маршрути та графіки доставки</p></div>
+            <span id="dbBadge" class="badge">Підключення…</span>
+        </div>
+        <nav class="tabs" aria-label="Розділи">
+            <button class="btn ghost" id="coverageBtn" type="button">Карта покриття</button>
+            <button class="tab active" data-tab="public" type="button">Пошук</button>
+            <button class="tab" data-tab="admin" type="button">Адмін <i id="adminDot" class="dot hidden"></i></button>
+        </nav>
+    </div>
+</header>
+
+<main class="container">
+    <section id="publicView" class="stack">
+        <div class="card stack">
+            <div class="row between">
+                <div><h2>Знайти графік доставки</h2><p class="muted">Місто, селище або № маршруту</p></div>
+                <span class="badge">Київ: <b id="clock">--:--</b></span>
+            </div>
+            <div class="search">
+                <input id="searchInput" type="search" list="cityList" maxlength="100" autocomplete="off" placeholder="Наприклад: Дунаївці, Конотоп або № 3">
+                <button id="clearBtn" class="btn sm hidden" type="button">Очистити</button>
+                <datalist id="cityList"></datalist>
+            </div>
+            <div id="quickCities" class="row wrap"></div>
+            <div class="grid3">
+                <label class="field"><span>Склад</span><select id="whFilter"></select></label>
+                <label class="field"><span>Звідки маршрут</span><select id="originFilter"></select></label>
+                <div class="field"><span>&nbsp;</span><button id="toggleAll" class="btn" type="button">Реєстр маршрутів</button></div>
+            </div>
+        </div>
+        <p id="summary" class="muted">Завантаження…</p>
+        <div id="results" class="stack"></div>
+        <div id="registry" class="card hidden">
+            <h3>Повний реєстр маршрутів</h3>
+            <div class="table-wrap"><table>
+                <thead><tr><th>№</th><th>Звідки</th><th>Послідовність</th><th>Склади</th><th>Міст</th></tr></thead>
+                <tbody></tbody>
+            </table></div>
+        </div>
+    </section>
+    <section id="adminView" class="hidden"></section>
+</main>
+
+<dialog id="coverageDlg" class="wide">
+    <div class="row between"><h3>Карта покриття логістики</h3><button id="coverageClose" class="btn sm" type="button">Закрити</button></div>
+    <iframe title="Карта покриття" src="https://www.google.com/maps/d/embed?mid=1dBIezKmt-br8HoJHLRDjL_ihY_jSdPU&ehbc=2E312F&noprof=1"
+            sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" loading="lazy"></iframe>
+</dialog>
+<div id="toasts" aria-live="polite"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
