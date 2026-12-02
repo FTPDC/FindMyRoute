@@ -11,7 +11,7 @@ const KNOWN = {
 
 const KEY = 'fmr_geocache_v2';
 const cache = {};
-try { // перевіряємо формат: localStorage — недовірене джерело
+try {
   for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(KEY) || '{}')))
     if (Number.isFinite(v?.lat) && Number.isFinite(v?.lng)) cache[k] = v;
 } catch { /* ignore */ }
@@ -19,29 +19,43 @@ try { // перевіряємо формат: localStorage — недовіре�
 export const cityKey = (n) => String(n || '').toLowerCase()
   .replace(/^(м\.|смт\.?|с\.|місто|село|селище)\s*/i, '').replace(/[’`ʼ]/g, "'").trim();
 
-export async function geocode(name) {
+// Черга для запитів, щоб не перевищувати ліміт Photon (1 запит/сек)
+let fetchQueue = Promise.resolve();
+
+export function geocode(name) {
   const k = cityKey(name);
-  if (!k) return null;
+  if (!k) return Promise.resolve(null);
+  
   const hit = KNOWN[k] || (cache[k] && [cache[k].lat, cache[k].lng]);
-  if (hit) return { name, lat: hit[0], lng: hit[1] };
-  try {
-    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(name)}&limit=1&bbox=22,44,40.5,52.5`, { signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return null;
-    const f = (await r.json()).features?.[0];
-    const [lng, lat] = f?.geometry?.coordinates ?? [];
-    if (f?.properties?.countrycode === 'UA' && Number.isFinite(lat) && Number.isFinite(lng)) {
-      cache[k] = { lat, lng };
-      try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch { /* quota */ }
-      return { name, lat, lng };
-    }
-  } catch (e) { console.warn('geocode', name, e); }
-  return null;
+  if (hit) return Promise.resolve({ name, lat: hit[0], lng: hit[1] });
+
+  const task = async () => {
+    try {
+      const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(name)}&limit=1&bbox=22,44,40.5,52.5`, { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return null;
+      const f = (await r.json()).features?.[0];
+      const [lng, lat] = f?.geometry?.coordinates ?? [];
+      if (f?.properties?.countrycode === 'UA' && Number.isFinite(lat) && Number.isFinite(lng)) {
+        cache[k] = { lat, lng };
+        try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch { /* quota */ }
+        return { name, lat, lng };
+      }
+    } catch (e) { console.warn('geocode', name, e); }
+    return null;
+  };
+
+  // Додаємо затримку 1000мс перед кожним наступним запитом
+  const result = fetchQueue.then(() => new Promise(r => setTimeout(r, 1000))).then(task);
+  fetchQueue = result.catch(() => {}); 
+  return result;
 }
 
 export async function reverseGeocode(lat, lng) {
-  const r = await fetch(`https://photon.komoot.io/reverse?lon=${lng}&lat=${lat}&limit=1`, { signal: AbortSignal.timeout(8000) });
-  const p = (await r.json()).features?.[0]?.properties;
-  return p?.city || p?.name || p?.county || null;
+  try {
+    const r = await fetch(`https://photon.komoot.io/reverse?lon=${lng}&lat=${lat}&limit=1`, { signal: AbortSignal.timeout(8000) });
+    const p = (await r.json()).features?.[0]?.properties;
+    return p?.city || p?.name || p?.county || null;
+  } catch { return null; }
 }
 
 export async function roadGeometry(points) {
