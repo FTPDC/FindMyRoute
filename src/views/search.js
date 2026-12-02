@@ -86,8 +86,6 @@ function populate() {
   fillSelect($('#originFilter'), 'Усі напрямки', uniq(state.routes.map((r) => r.origin)));
   const names = uniq(state.cities.map((c) => c.city_name.trim()));
   
-  // Видалили заповнення #cityList (datalist), бо його більше немає в HTML
-
   const step = Math.max(1, Math.floor(names.length / 6));
   $('#quickCities').replaceChildren(h('span', { class: 'muted' }, 'Приклади:'),
     names.filter((_, i) => i % step === 0).slice(0, 6).map((n) => h('button', { class: 'chip btn-chip', type: 'button', onclick: () => setQuery(n) }, n)));
@@ -98,6 +96,35 @@ function populate() {
 }
 
 function setQuery(v) { $('#searchInput').value = v; renderSearch(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+// НОВА ФУНКЦІЯ: Автокомпліт
+function updateAutocomplete(query) {
+  const dropdown = $('#autocompleteDropdown');
+  if (!query || query.length < 1) {
+    dropdown.classList.add('hidden');
+    return;
+  }
+  const q = query.toLowerCase();
+  const matches = uniq(state.cities.map(c => c.city_name)).filter(c => c.toLowerCase().includes(q)).slice(0, 8);
+
+  if (matches.length === 0) {
+    dropdown.classList.add('hidden');
+    return;
+  }
+
+  dropdown.replaceChildren(...matches.map(city => {
+    const routeIds = state.cities.filter(c => c.city_name === city).map(c => c.route_id);
+    const nums = state.routes.filter(r => routeIds.includes(r.id)).map(r => `№${r.route_number}`).join(', ');
+    return h('button', { class: 'autocomplete-item', type: 'button', onclick: () => {
+      setQuery(city);
+      dropdown.classList.add('hidden');
+    }},
+      h('b', {}, city),
+      h('span', { class: 'badge brand' }, `Маршрут ${nums}`)
+    );
+  }));
+  dropdown.classList.remove('hidden');
+}
 
 export function renderSearch() {
   if (lastRoutes !== state.routes) { lastRoutes = state.routes; populate(); }
@@ -123,8 +150,27 @@ export function renderSearch() {
 
 export function initSearch() {
   let t;
-  $('#searchInput').addEventListener('input', () => { clearTimeout(t); t = setTimeout(renderSearch, 150); });
-  $('#clearBtn').addEventListener('click', () => { $('#searchInput').value = ''; renderSearch(); });
+  $('#searchInput').addEventListener('input', (e) => { 
+    const val = e.target.value.trim();
+    updateAutocomplete(val); // Виклик підказок
+    
+    clearTimeout(t); 
+    t = setTimeout(renderSearch, 150); 
+  });
+  
+  $('#clearBtn').addEventListener('click', () => { 
+    $('#searchInput').value = ''; 
+    $('#autocompleteDropdown').classList.add('hidden');
+    renderSearch(); 
+  });
+  
+  // Закриття підказок при кліку поза полем
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.search-wrapper')) {
+      $('#autocompleteDropdown').classList.add('hidden');
+    }
+  });
+  
   $('#whFilter').addEventListener('change', renderSearch);
   $('#originFilter').addEventListener('change', renderSearch);
   $('#toggleAll').addEventListener('click', () => {
