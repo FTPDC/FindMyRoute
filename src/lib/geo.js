@@ -19,7 +19,6 @@ try {
 export const cityKey = (n) => String(n || '').toLowerCase()
   .replace(/^(м\.|смт\.?|с\.|місто|село|селище)\s*/i, '').replace(/[’`ʼ]/g, "'").trim();
 
-// Черга для запитів, щоб не перевищувати ліміт Photon (1 запит/сек)
 let fetchQueue = Promise.resolve();
 
 export function geocode(name) {
@@ -31,7 +30,8 @@ export function geocode(name) {
 
   const task = async () => {
     try {
-      const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(name)}&limit=1&bbox=22,44,40.5,52.5`, { signal: AbortSignal.timeout(8000) });
+      // Таймаут зменшено до 4000 мс, щоб не чекати вічно
+      const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(name)}&limit=1&bbox=22,44,40.5,52.5`, { signal: AbortSignal.timeout(4000) });
       if (!r.ok) return null;
       const f = (await r.json()).features?.[0];
       const [lng, lat] = f?.geometry?.coordinates ?? [];
@@ -40,19 +40,22 @@ export function geocode(name) {
         try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch { /* quota */ }
         return { name, lat, lng };
       }
-    } catch (e) { console.warn('geocode', name, e); }
+    } catch (e) { 
+      // Якщо таймаут або помилка CORS, тихо ігноруємо
+      console.warn('geocode failed', name); 
+    }
     return null;
   };
 
-  // Додаємо затримку 1000мс перед кожним наступним запитом
-  const result = fetchQueue.then(() => new Promise(r => setTimeout(r, 1000))).then(task);
+  // Черга із затримкою 500мс
+  const result = fetchQueue.then(() => new Promise(r => setTimeout(r, 500))).then(task);
   fetchQueue = result.catch(() => {}); 
   return result;
 }
 
 export async function reverseGeocode(lat, lng) {
   try {
-    const r = await fetch(`https://photon.komoot.io/reverse?lon=${lng}&lat=${lat}&limit=1`, { signal: AbortSignal.timeout(8000) });
+    const r = await fetch(`https://photon.komoot.io/reverse?lon=${lng}&lat=${lat}&limit=1`, { signal: AbortSignal.timeout(4000) });
     const p = (await r.json()).features?.[0]?.properties;
     return p?.city || p?.name || p?.county || null;
   } catch { return null; }
@@ -62,7 +65,7 @@ export async function roadGeometry(points) {
   if (points.length < 2) return null;
   const coords = points.slice(0, 25).map((p) => `${p.lng},${p.lat}`).join(';');
   try {
-    const r = await fetch(`https://router.project-osrm.org/trip/v1/driving/${coords}?roundtrip=false&source=first&overview=full&geometries=geojson`, { signal: AbortSignal.timeout(10000) });
+    const r = await fetch(`https://router.project-osrm.org/trip/v1/driving/${coords}?roundtrip=false&source=first&overview=full&geometries=geojson`, { signal: AbortSignal.timeout(8000) });
     const d = await r.json();
     const t = d.code === 'Ok' && d.trips?.[0];
     if (!t) return null;
