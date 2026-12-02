@@ -62,7 +62,6 @@ function dashboard() {
     h('div', { class: 'card row between' }, h('div', {}, h('b', {}, state.user.email), h('div', { class: 'muted' }, 'Адміністратор')),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: newRouteDialog }, '+ Новий маршрут'), h('button', { class: 'btn', onclick: () => api.signOut() }, 'Вийти'))),
     h('div', { class: 'admin-grid' }, h('aside', { class: 'card' }, h('h3', {}, `Маршрути (${state.routes.length})`), filter, list), editor)
-    // Блок Журналу змін повністю видалено
   );
 }
 
