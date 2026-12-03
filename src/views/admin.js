@@ -22,12 +22,20 @@ export function initAdmin(reloadFn) { reload = reloadFn; }
 export function renderAdmin() {
   const v = $('#adminView');
   $('#adminDot').classList.toggle('hidden', !state.isAdmin);
-  picker?.remove(); picker = null;
-  if (!state.user) return v.replaceChildren(loginCard());
-  if (!state.isAdmin) return v.replaceChildren(h('div', { class: 'card narrow' }, h('h2', {}, 'Немає доступу'),
-    h('p', { class: 'muted' }, 'Обліковий запис не входить до списку адміністраторів.'), h('button', { class: 'btn', onclick: () => api.signOut() }, 'Вийти')));
   
+  // Очищаємо карти при перемиканні вкладок
+  if (picker) { picker.remove(); picker = null; }
+  if (dictPicker) { dictPicker.remove(); dictPicker = null; }
+
+  if (!state.user) return v.replaceChildren(loginCard());
+  if (!state.isAdmin) return v.replaceChildren(h('div', { class: 'card narrow' }, 
+    h('h2', {}, 'Немає доступу'),
+    h('p', { class: 'muted' }, 'Обліковий запис не входить до списку адміністраторів.'), 
+    h('button', { class: 'btn', onclick: () => api.signOut() }, 'Вийти')
+  ));
+
   v.replaceChildren(dashboard());
+  
   if (currentTab === 'routes' && selected) mountPicker();
   if (currentTab === 'dictionaries') mountDictPicker();
 }
@@ -64,6 +72,7 @@ function dashboard() {
   const filter = h('input', { type: 'search', placeholder: 'Фільтр за № або містом…', oninput: () => drawList() });
   const list = h('div', { class: 'list' });
   const editor = h('div', { class: 'stack' });
+  
   const drawList = () => {
     const f = filter.value.trim().toLowerCase();
     list.replaceChildren(state.routes.filter((r) => !f || String(r.route_number).includes(f) || r.origin.toLowerCase().includes(f) || (r.route_description || '').toLowerCase().includes(f)
@@ -72,11 +81,13 @@ function dashboard() {
         h('div', { class: 'row between' }, h('b', {}, `№${r.route_number} · ${r.origin}`), h('span', { class: 'badge ' + (r.is_active ? 'ok' : '') }, r.is_active ? 'Активний' : 'Вимкнено')),
         h('small', { class: 'muted' }, r.route_description))));
   };
+  
   drawList();
   const route = state.routes.find((r) => r.id === selected);
   editor.append(route ? routeEditor(route) : h('div', { class: 'card empty muted' }, 'Оберіть маршрут зі списку.'));
 
   return h('div', { class: 'stack' }, header,
+    h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: newRouteDialog }, '+ Новий маршрут')),
     h('div', { class: 'admin-grid' }, h('aside', { class: 'card' }, h('h3', {}, `Маршрути (${state.routes.length})`), filter, list), editor)
   );
 }
@@ -88,6 +99,7 @@ function renderDictionaries() {
     const addBtn = h('button', { class: 'btn primary', onclick: () => {
       const n = input.value.trim(); if (!n) return;
       run(() => api.insertRow(type, { name: n }), `Додано до ${title}`);
+      input.value = '';
     }}, 'Додати');
 
     return h('div', { class: 'card stack' },
@@ -115,7 +127,6 @@ function renderDictionaries() {
       h('div', { class: 'row' }, 
         h('input', { id: 'dictCityName', placeholder: 'Назва міста...' }),
         h('button', { class: 'btn', onclick: () => {
-          // Центруємо карту на Україні
           if (dictPicker) dictPicker.setView([49, 31], 6);
         }}, 'Вказати на карті')
       ),
@@ -131,7 +142,9 @@ function renderDictionaries() {
         run(() => api.insertRow('cities_directory', { name: n, lat, lng }), `Місто «${n}» додано`);
         $('#dictCityName').value = ''; $('#dictLat').value = ''; $('#dictLng').value = '';
       }}, 'Зберегти місто'),
+      
       h('div', { id: 'dictMap', class: 'map small', style: 'margin-top: 10px; margin-bottom: 10px' }),
+      
       h('div', { class: 'list' }, state.citiesDirectory.map(item => h('div', { class: 'row between', style: 'padding: 8px 0; border-bottom: 1px solid var(--line)' },
         h('span', { style: 'cursor:pointer', onclick: () => {
           const n = prompt('Нова назва:', item.name);
@@ -145,10 +158,7 @@ function renderDictionaries() {
 
 function mountDictPicker() {
   const el = $('#dictMap'); if (!el) return;
-  if (dictPicker) { dictPicker.remove(); dictPicker = null; }
   dictPicker = L.map(el).setView([49, 31], 5); baseLayer().addTo(dictPicker);
-  
-  // Якщо є маркер, ставимо його
   let marker = null;
 
   dictPicker.on('click', async (e) => {
@@ -187,14 +197,35 @@ function routeEditor(r) {
 
   const scheds = state.schedules.filter((s) => s.route_id === r.id).map(scheduleForm);
   
+  // Блок додавання міст до маршруту (через випадаючий список з довідника)
+  const cityInput = h('select', { id: 'newCity', style: 'flex:1; padding: 9px 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--bg)' },
+    h('option', { value: '' }, 'Оберіть місто з довідника...'),
+    state.citiesDirectory.map(c => h('option', { value: c.name }, c.name))
+  );
+  const cities = state.cities.filter((c) => c.route_id === r.id);
+  const addCity = () => { 
+    const n = cityInput.value; 
+    if (!n) return;
+    const m = cityError(n); 
+    if (m) return toast(m, 'error'); 
+    run(() => api.insertRow('route_cities', { route_id: r.id, city_name: n }), `«${n}» додано`); 
+  };
+
   return h('div', { class: 'stack' }, form,
-    h('div', { class: 'card stack' }, h('div', { class: 'row between' }, h('h3', {}, 'Графіки по складах'),
-      h('button', { class: 'btn sm', onclick: () => run(() => api.insertRow('route_schedules', { route_id: r.id, warehouse: state.warehouses[0]?.name || 'Новий', closing_day: 'пн', closing_time: '16:00', loading_day: 'вт', delivery_day: 'ср' }), 'Додано') }, '+ Склад')), scheds)
+    h('div', { class: 'card stack' }, 
+      h('div', { class: 'row between' }, h('h3', {}, 'Графіки по складах'),
+        h('button', { class: 'btn sm', onclick: () => run(() => api.insertRow('route_schedules', { route_id: r.id, warehouse: state.warehouses[0]?.name || 'Новий', closing_day: 'пн', closing_time: '16:00', loading_day: 'вт', delivery_day: 'ср' }), 'Додано') }, '+ Склад')), 
+      scheds
+    ),
+    h('div', { class: 'card stack' }, 
+      h('h3', {}, `Населені пункти (${cities.length})`),
+      h('div', { class: 'row' }, cityInput, h('button', { class: 'btn primary', onclick: addCity }, 'Додати з довідника')),
+      h('div', { class: 'cities' }, cities.map((c) => h('span', { class: 'chip' }, c.city_name, h('button', { class: 'x', title: 'Видалити', onclick: () => confirm(`Видалити «${c.city_name}» з маршруту?`) && run(() => api.deleteRow('route_cities', c.id), 'Видалено') }, '✕'))))
+    )
   );
 }
 
 function scheduleForm(s) {
-  // Генеруємо списки опцій з довідників
   const whOptions = state.warehouses.map(w => h('option', { value: w.name, selected: w.name === s.warehouse }, w.name));
   const subcatOptions = [h('option', { value: '' }, '— Без підкатегорії —'), ...state.subcategories.map(sub => h('option', { value: sub.name, selected: sub.name === s.subcategory }, sub.name))];
 
@@ -216,13 +247,57 @@ function scheduleForm(s) {
 }
 
 function mountPicker() {
-  const el = $('#pickerMap'); if (!el) return;
-  picker = L.map(el).setView([49, 31], 5); baseLayer().addTo(picker);
-  picker.on('click', async (e) => {
-    const input = $('#newCity'); input.value = 'Визначення…';
-    try { input.value = (await reverseGeocode(e.latlng.lat, e.latlng.lng)) || ''; } catch { input.value = ''; toast('Не вдалося визначити назву', 'error'); }
-  });
+  // Ця функція більше не використовується для вибору міст, 
+  // але залишена, якщо ви захочете повернути карту в редактор
 }
 
-// Функція створення маршруту залишається без змін
-function newRouteDialog() { /* ... код з попередньої версії ... */ }
+// --- СТВОРЕННЯ НОВОГО МАРШРУТУ ---
+function newRouteDialog() {
+  const dlg = h('dialog', {}), form = h('form', { class: 'stack', onsubmit: submit });
+  
+  async function submit(e) {
+    e.preventDefault(); const fd = new FormData(form);
+    const route = { route_number: parseInt(val(fd, 'n'), 10), origin: val(fd, 'o'), route_description: val(fd, 'd'), is_active: true };
+    const cities = val(fd, 'c').split(',').map((s) => s.trim()).filter(Boolean);
+    const sched = { warehouse: val(fd, 'w'), closing_day: val(fd, 'cd'), closing_time: val(fd, 'ct'), loading_day: val(fd, 'ld'), delivery_day: val(fd, 'dd') };
+    
+    const msg = routeError(route) || (sched.warehouse && scheduleError(sched)) || cities.map(cityError).find(Boolean);
+    if (msg) return toast(msg, 'error');
+    
+    let created;
+    try {
+      created = await api.insertRow('routes', route);
+      if (sched.warehouse) await api.insertRow('route_schedules', { ...sched, route_id: created.id });
+      if (cities.length) await api.insertMany('route_cities', cities.map((city_name) => ({ route_id: created.id, city_name })));
+      selected = created.id; dlg.close(); toast(`Маршрут №${route.route_number} створено`, 'success'); await reload();
+    } catch (err) { 
+      fail(err); 
+      if (created) await api.deleteRow('routes', created.id).catch(() => {}); 
+    } 
+  }
+  
+  form.append(
+    h('h3', {}, 'Новий маршрут'),
+    h('div', { class: 'grid2' }, 
+      field('№ *', 'n', '', { type: 'number', min: 1, max: 9999, required: true }), 
+      field('Звідки *', 'o', '', { required: true })
+    ),
+    field('Опис (послідовність) *', 'd', '', { required: true, maxlength: 1000 }), 
+    field('Населені пункти (через кому)', 'c', '', { maxlength: 2000 }),
+    h('div', { class: 'grid2' }, 
+      field('Склад', 'w'), 
+      field('День закриття', 'cd', '', { maxlength: 60 }), 
+      field('Час (ГГ:ХХ)', 'ct', '', { maxlength: 5 }), 
+      field('Завантаження', 'ld', '', { maxlength: 60 }), 
+      field('Доставка', 'dd', '', { maxlength: 60 })
+    ),
+    h('div', { class: 'row end' }, 
+      h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Скасувати'), 
+      h('button', { class: 'btn primary', type: 'submit' }, 'Створити')
+    )
+  );
+  dlg.append(form); 
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg); 
+  dlg.showModal();
+}
