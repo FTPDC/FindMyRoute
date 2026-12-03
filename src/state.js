@@ -1,1 +1,10 @@
-export const state = { routes: [], schedules: [], cities: [], user: null, isAdmin: false };
+export const state = { 
+  routes: [], 
+  schedules: [], 
+  cities: [], 
+  warehouses: [], 
+  subcategories: [], 
+  citiesDirectory: [], 
+  user: null, 
+  isAdmin: false 
+};
