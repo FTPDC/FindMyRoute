@@ -1,7 +1,8 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { h } from '../lib/dom.js';
-import { geocode, roadGeometry, waypoints, cityKey } from '../lib/geo.js';
+import { roadGeometry, waypoints, cityKey } from '../lib/geo.js';
+import { state } from '../state.js';
 
 const maps = new Map();
 const TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
@@ -14,15 +15,30 @@ export function unmountMaps(id) {
 
 export async function mountRouteMap(el, status, route, cities, query) {
   unmountMaps(route.id);
-  status.textContent = 'Визначаємо координати та будуємо шлях…';
+  status.textContent = 'Будуємо шлях…';
+  
+  const names = waypoints(route, cities);
   const pts = [];
-  for (const name of waypoints(route, cities)) { const p = await geocode(name); if (p) pts.push(p); }
-  if (!el.isConnected) return; // картку перемалювали, поки йшли запити
+  
+  // Беремо координати з локального довідника, який завантажується з бази
+  for (const name of names) {
+    const k = cityKey(name);
+    const dbCity = state.citiesDirectory.find(c => cityKey(c.name) === k);
+    if (dbCity && dbCity.lat && dbCity.lng) {
+      pts.push({ name, lat: dbCity.lat, lng: dbCity.lng });
+    }
+  }
+
+  if (!el.isConnected) return;
 
   const map = L.map(el, { scrollWheelZoom: false }).setView([49.5, 31], 6);
   maps.set(route.id, map);
   baseLayer().addTo(map);
-  if (!pts.length) { status.textContent = 'Не вдалося визначити координати населених пунктів.'; return; }
+
+  if (!pts.length) { 
+    status.textContent = 'Немає координат для міст цього маршруту. Додайте їх у Довіднику міст.'; 
+    return; 
+  }
 
   const road = pts.length > 1 ? await roadGeometry(pts) : null;
   const bounds = [];
