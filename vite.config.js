@@ -4,12 +4,10 @@ import { defineConfig } from 'vite';
 const csp = [
   "default-src 'self'",
   "script-src 'self'",
-  // ДОДАНО 'unsafe-inline' — це необхідно для коректної роботи Leaflet (карти)
-  "style-src 'self' 'unsafe-inline'", 
+   "style-src 'self' 'unsafe-inline'", 
   "img-src 'self' data: https://server.arcgisonline.com",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co https://photon.komoot.io https://router.project-osrm.org",
-  // ДОДАНО https://forms.gle — щоб дозволити відкриття вашої Google-форми
+  "connect-src 'self' https://*.supabase.co https://photon.komoot.io https://router.project-osrm.org https://nominatim.openstreetmap.org",
   "frame-src https://www.google.com https://docs.google.com https://forms.gle",
   "object-src 'none'",
   "base-uri 'self'",
