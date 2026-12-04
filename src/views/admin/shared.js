@@ -1,5 +1,4 @@
 import { h } from '../../lib/dom.js';
-import { state } from '../../state.js';
 import { toast } from '../../ui.js';
 import * as api from '../../lib/api.js';
 
@@ -9,8 +8,10 @@ export const fail = (e) => { console.error(e); toast('Операцію відх�
 
 let _reload = null;
 export function setReload(fn) { _reload = fn; }
+export async function reloadData() { if (_reload) await _reload(); }
+
 export async function run(fn, okMsg) {
-  try { await fn(); toast(okMsg, 'success'); if (_reload) await _reload(); } catch (e) { fail(e); }
+  try { await fn(); toast(okMsg, 'success'); await reloadData(); } catch (e) { fail(e); }
 }
 
 export function openAccessRequestDialog() {
