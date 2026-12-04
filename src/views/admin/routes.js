@@ -36,9 +36,9 @@ export function renderRoutesView() {
 }
 
 function routeEditor(r) {
-  // 1. Розбиваємо текст на масив міст
+  // 1. Розбиваємо по стрілці або комі (ІГНОРУЄМО дефіс, щоб не ламати Кам'янець-Подільський)
   let currentStops = (r.route_description || '')
-    .split(/\s*(?:-|–|—|→|->|\/|,|\|)\s*/)
+    .split(/\s*(?:→|->|>|,|\|)\s*/)
     .map(s => s.trim())
     .filter(Boolean);
 
@@ -53,8 +53,6 @@ function routeEditor(r) {
         h('div', { class: 'drag-handle', title: 'Перетягніть мишкою' }, '⠿'),
         h('span', { class: 'badge stop-num' }, `#${index + 1}`),
         h('span', { class: 'stop-text' }, stop),
-        
-        // Стрілочки для зручності на мобільних
         h('div', { class: 'row', style: 'gap: 4px; margin-left: auto;' },
           h('button', { type: 'button', class: 'btn-arrow', onclick: () => moveStop(index, -1) }, '▲'),
           h('button', { type: 'button', class: 'btn-arrow', onclick: () => moveStop(index, 1) }, '▼')
@@ -63,12 +61,11 @@ function routeEditor(r) {
       return item;
     }));
     
-    // Оновлюємо приховане поле
-    hiddenInput.value = currentStops.join(' - ');
+    // ЗБЕРІГАЄМО ЗІ СТРІЛОЧКОЮ
+    hiddenInput.value = currentStops.join(' → ');
     attachDragEvents();
   };
 
-  // Логіка для стрілочок
   const moveStop = (index, direction) => {
     if (index + direction < 0 || index + direction >= currentStops.length) return;
     const temp = currentStops[index];
@@ -77,10 +74,8 @@ function routeEditor(r) {
     renderStops();
   };
 
-  // Логіка Drag-and-Drop
   const attachDragEvents = () => {
     let draggedItem = null;
-
     Array.from(listContainer.children).forEach(item => {
       item.ondragstart = (e) => {
         draggedItem = item;
@@ -89,7 +84,6 @@ function routeEditor(r) {
       };
       item.ondragend = () => {
         item.classList.remove('sortable-ghost');
-        // Оновлюємо масив на основі нового DOM
         currentStops = Array.from(listContainer.children).map(el => el.querySelector('.stop-text').textContent);
         renderStops();
       };
@@ -97,7 +91,6 @@ function routeEditor(r) {
         e.preventDefault();
         const bounding = item.getBoundingClientRect();
         const offset = e.clientY - bounding.top;
-        // Визначаємо, куди кидаємо (вище чи нижче середини)
         if (offset > bounding.height / 2) {
           item.style.borderBottom = '2px solid var(--brand)';
           item.style.borderTop = '';
@@ -131,7 +124,7 @@ function routeEditor(r) {
     const patch = { 
       route_number: parseInt(val(fd, 'n'), 10), 
       origin: val(fd, 'o'), 
-      route_description: val(fd, 'd'), // Беремо оновлений рядок
+      route_description: val(fd, 'd'), 
       is_active: fd.has('a') 
     };
     const msg = routeError(patch); if (msg) return toast(msg, 'error');
@@ -143,17 +136,15 @@ function routeEditor(r) {
       field('Звідки', 'o', r.origin, { required: true }),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'a', checked: r.is_active }), 'Активний')
     ),
-    
     h('div', { class: 'field' },
       h('span', {}, 'Послідовність зупинок (перетягніть або використайте стрілки)'),
       hiddenInput,
       listContainer
     ),
-    
     h('button', { class: 'btn primary', type: 'submit' }, 'Зберегти')
   );
-  const scheds = state.schedules.filter((s) => s.route_id === r.id).map(scheduleForm);
 
+  const scheds = state.schedules.filter((s) => s.route_id === r.id).map(scheduleForm);
   const cityInput = h('select', { id: 'newCity', style: 'flex:1; padding: 9px 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--bg)' },
     h('option', { value: '' }, 'Оберіть місто з довідника…'),
     state.citiesDirectory.map((c) => h('option', { value: c.name }, c.name))
