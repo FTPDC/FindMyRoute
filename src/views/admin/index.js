@@ -2,15 +2,16 @@ import { h, $ } from '../../lib/dom.js';
 import { state } from '../../state.js';
 import * as api from '../../lib/api.js';
 import { setReload, loginCard } from './shared.js';
-import { renderRoutesView, setSelectedRoute } from './routes.js';
+import { renderRoutesView } from './routes.js';
 import { renderDictionaries } from './dictionaries.js';
 
-let currentTab = 'routes'; // 'routes' або 'dictionaries'
+let currentTab = 'routes'; 
 
 export function initAdmin(reloadFn) {
   setReload(reloadFn);
 }
 
+// Експортуємо, щоб файли вкладок могли викликати перемальовку
 export function renderAdmin() {
   const v = $('#adminView');
   $('#adminDot').classList.toggle('hidden', !state.isAdmin);
