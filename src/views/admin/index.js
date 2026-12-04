@@ -4,7 +4,7 @@ import * as api from '../../lib/api.js';
 import { setReload, loginCard } from './shared.js';
 import { renderRoutesView } from './routes.js';
 import { renderDictionaries } from './dictionaries.js';
-
+ 
 let currentTab = 'routes'; 
 
 export function initAdmin(reloadFn) {
