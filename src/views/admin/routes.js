@@ -3,27 +3,11 @@ import { state } from '../../state.js';
 import { toast } from '../../ui.js';
 import * as api from '../../lib/api.js';
 import { routeError, scheduleError, cityError } from '../../lib/validate.js';
-import { val, field, fail, run } from './shared.js';
+import { val, field, fail, run, reloadData } from './shared.js';
 
 let selectedRouteId = null;
 
-export function setSelectedRoute(id) { selectedRouteId = id; }
-export function getSelectedRoute() { return selectedRouteId; }
-
-export function renderRoutesView()  {
-  const header = h('div', { class: 'card row between' },
-    h('div', {}, h('b', {}, state.user.email), h('div', { class: 'muted' }, 'Адміністратор')),
-    h('div', { class: 'row' },
-      h('button', { class: 'btn ' + (currentTab === 'routes' ? 'primary' : ''), onclick: () => { currentTab = 'routes'; renderAdmin(); } }, 'Маршрути'),
-      h('button', { class: 'btn ' + (currentTab === 'dictionaries' ? 'primary' : ''), onclick: () => { currentTab = 'dictionaries'; renderAdmin(); } }, 'Довідники'),
-      h('button', { class: 'btn', onclick: () => api.signOut() }, 'Вийти')
-    )
-  );
-
-  if (currentTab === 'dictionaries') {
-    return h('div', { class: 'stack' }, header, renderDictionaries());
-  }
-
+export function renderRoutesView() {
   const filter = h('input', { type: 'search', placeholder: 'Фільтр за № або містом…', oninput: () => drawList() });
   const list = h('div', { class: 'list' });
   const editor = h('div', { class: 'stack' });
@@ -32,20 +16,26 @@ export function renderRoutesView()  {
     const f = filter.value.trim().toLowerCase();
     list.replaceChildren(state.routes.filter((r) => !f || String(r.route_number).includes(f) || r.origin.toLowerCase().includes(f) || (r.route_description || '').toLowerCase().includes(f)
       || state.cities.some((c) => c.route_id === r.id && c.city_name.toLowerCase().includes(f)))
-      .map((r) => h('button', { type: 'button', class: 'item' + (r.id === selected ? ' active' : ''), onclick: () => { selected = r.id; renderAdmin(); } },
+      .map((r) => h('button', { type: 'button', class: 'item' + (r.id === selectedRouteId ? ' active' : ''), onclick: () => { selectedRouteId = r.id; drawList(); drawEditor(); } },
         h('div', { class: 'row between' }, h('b', {}, `№${r.route_number} · ${r.origin}`), h('span', { class: 'badge ' + (r.is_active ? 'ok' : '') }, r.is_active ? 'Активний' : 'Вимкнено')),
         h('small', { class: 'muted' }, r.route_description))));
   };
 
-  drawList();
-  const route = state.routes.find((r) => r.id === selected);
-  editor.append(route ? routeEditor(route) : h('div', { class: 'card empty muted' }, 'Оберіть маршрут зі списку.'));
+  const drawEditor = () => {
+    const route = state.routes.find((r) => r.id === selectedRouteId);
+    editor.replaceChildren(route ? routeEditor(route) : h('div', { class: 'card empty muted' }, 'Оберіть маршрут зі списку.'));
+  };
 
-  return h('div', { class: 'stack' }, header,
+  drawList();
+  drawEditor();
+
+  // Видалено дублювання header, який є в index.js
+  return h('div', { class: 'stack' },
     h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: newRouteDialog }, '+ Новий маршрут')),
     h('div', { class: 'admin-grid' }, h('aside', { class: 'card' }, h('h3', {}, `Маршрути (${state.routes.length})`), filter, list), editor)
   );
 }
+
 function routeEditor(r) {
   const form = h('form', { class: 'card stack', onsubmit(e) {
     e.preventDefault(); const fd = new FormData(form);
@@ -86,6 +76,7 @@ function routeEditor(r) {
     )
   );
 }
+
 function scheduleForm(s) {
   const whOptions = state.warehouses.map((w) => h('option', { value: w.name, selected: w.name === s.warehouse }, w.name));
   const subcatOptions = [h('option', { value: '' }, '— Без підкатегорії —'), ...state.subcategories.map((sub) => h('option', { value: sub.name, selected: sub.name === s.subcategory }, sub.name))];
@@ -106,10 +97,9 @@ function scheduleForm(s) {
       h('button', { class: 'btn sm primary', type: 'submit' }, 'Зберегти')));
   return form;
 }
+
 function newRouteDialog() {
   const dlg = h('dialog', {}), form = h('form', { class: 'stack', onsubmit: submit });
-
-  // Генеруємо списки опцій для нової форми
   const whOptions = state.warehouses.map((w) => h('option', { value: w.name }, w.name));
   const subcatOptions = [h('option', { value: '' }, '— Без підкатегорії —'), ...state.subcategories.map((sub) => h('option', { value: sub.name }, sub.name))];
 
@@ -127,7 +117,11 @@ function newRouteDialog() {
       created = await api.insertRow('routes', route);
       if (sched.warehouse) await api.insertRow('route_schedules', { ...sched, route_id: created.id });
       if (cities.length) await api.insertMany('route_cities', cities.map((city_name) => ({ route_id: created.id, city_name })));
-      selected = created.id; dlg.close(); toast(`Маршрут №${route.route_number} створено`, 'success'); await reload();
+      
+      selectedRouteId = created.id; 
+      dlg.close(); 
+      toast(`Маршрут №${route.route_number} створено`, 'success'); 
+      await reloadData(); 
     } catch (err) {
       fail(err);
       if (created) await api.deleteRow('routes', created.id).catch(() => {});
@@ -136,32 +130,15 @@ function newRouteDialog() {
 
   form.append(
     h('h3', {}, 'Новий маршрут'),
-    h('div', { class: 'grid2' },
-      field('№ *', 'n', '', { type: 'number', min: 1, max: 9999, required: true }),
-      field('Звідки *', 'o', '', { required: true })
-    ),
-    field('Опис (послідовність) *', 'd', '', { required: true, maxlength: 1000 }),
+    h('div', { class: 'grid2' }, field('№ *', 'n', '', { type: 'number', min: 1, max: 9999, required: true }), field('Звідки *', 'o', '', { required: true })),
+    field('Опис *', 'd', '', { required: true, maxlength: 1000 }),
     field('Населені пункти (через кому)', 'c', '', { maxlength: 2000 }),
-    
-    // ТУТ ЗМІНА: Використовуємо <select> замість текстових полів
     h('div', { class: 'grid2' },
       h('label', { class: 'field' }, h('span', {}, 'Склад'), h('select', { name: 'w' }, whOptions)),
       h('label', { class: 'field' }, h('span', {}, 'Підкатегорія'), h('select', { name: 'sub' }, subcatOptions))
     ),
-    
-    h('div', { class: 'grid2' },
-      field('День закриття', 'cd', '', { maxlength: 60 }),
-      field('Час (ГГ:ХХ)', 'ct', '', { maxlength: 5 }),
-      field('Завантаження', 'ld', '', { maxlength: 60 }),
-      field('Доставка', 'dd', '', { maxlength: 60 })
-    ),
-    h('div', { class: 'row end' },
-      h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Скасувати'),
-      h('button', { class: 'btn primary', type: 'submit' }, 'Створити')
-    )
+    h('div', { class: 'grid2' }, field('День закриття', 'cd', '', { maxlength: 60 }), field('Час', 'ct', '', { maxlength: 5 }), field('Завантаження', 'ld', '', { maxlength: 60 }), field('Доставка', 'dd', '', { maxlength: 60 })),
+    h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Скасувати'), h('button', { class: 'btn primary', type: 'submit' }, 'Створити'))
   );
-  dlg.append(form);
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
+  dlg.append(form); dlg.addEventListener('close', () => dlg.remove()); document.body.append(dlg); dlg.showModal();
 }
