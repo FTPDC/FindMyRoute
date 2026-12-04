@@ -146,7 +146,18 @@ function openLargeDictMapDialog() {
     style: 'width: 96vw; max-width: 96vw; height: 94vh; max-height: 94vh; padding: 18px; display: flex; flex-direction: column; overflow: hidden;'
   });
 
-  const closeBtn = h('button', {
+  // Кнопка закриття "×"
+  const closeXBtn = h('button', {
+    type: 'button',
+    class: 'x', // використовуємо ваш клас для хрестика
+    'aria-label': 'Закрити вікно',
+    title: 'Закрити',
+    style: 'font-size: 24px; line-height: 1; padding: 0 8px; background: none; border: none; cursor: pointer; color: inherit;',
+    onclick: () => dlg.close()
+  }, '×');
+
+  // Кнопка "Готово" (залишаємо для зручності)
+  const doneBtn = h('button', {
     type: 'button',
     class: 'btn sm',
     onclick: () => dlg.close()
@@ -154,8 +165,9 @@ function openLargeDictMapDialog() {
 
   const header = h('div', {
     class: 'row between',
-    style: 'margin-bottom: 10px; flex-shrink: 0;'
-  }, h('h3', {}, 'Вибір точки на великій карті'), closeBtn);
+    style: 'margin-bottom: 10px; flex-shrink: 0; align-items: center;'
+  }, h('h3', { style: 'margin: 0;' }, 'Вибір точки на великій карті'),
+     h('div', { class: 'row', style: 'gap: 8px;' }, doneBtn, closeXBtn));
 
   const searchInput = h('input', {
     type: 'search',
@@ -202,34 +214,37 @@ function openLargeDictMapDialog() {
 
     searchStatus.textContent = 'Пошук…';
     try {
-      // Photon + bbox України (minLon,minLat,maxLon,maxLat) — обмежує результати нашою територією
+      // Використовуємо Nominatim для надійного пошуку в Україні
       const url =
-        'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) +
-        '&limit=5&lang=uk&bbox=22.0,44.0,40.5,52.5';
-      const res = await fetch(url);
+        'https://nominatim.openstreetmap.org/search?format=json&countrycodes=ua&limit=1&accept-language=uk&q=' +
+        encodeURIComponent(q);
+      
+      const res = await fetch(url, {
+        headers: { 'Accept-Language': 'uk' } // Додатковий заголовок для локалізації
+      });
       const data = await res.json();
 
-      const features = Array.isArray(data?.features) ? data.features : [];
-      // додатковий фільтр про всяк випадок (bbox не завжди гарантує країну)
-      const ua = features.filter((f) => String(f.properties?.countrycode || '').toUpperCase() === 'UA');
-      const hit = ua[0];
-
-      if (hit) {
-        const [lon, lat] = hit.geometry.coordinates;
+      if (Array.isArray(data) && data.length > 0) {
+        const lat = parseFloat(data[0].lat);
+        const lon = parseFloat(data[0].lon);
+        
+        // Центруємо карту та ставимо маркер
         largeMap.setView([lat, lon], 12);
+        
+        // Оновлюємо координати в формі (це важливо!)
         await placePoint(lat, lon, false);
-        const p = hit.properties || {};
-        const parts = [
-          p.name,
-          p.city && p.city !== p.name ? p.city : null,
-          p.state,
-        ].filter(Boolean);
-        searchStatus.textContent = parts.slice(0, 3).join(', ') || 'Знайдено';
+        
+        // Показуємо гарну назву в статусі
+        const displayName = data[0].display_name 
+          ? data[0].display_name.split(',').slice(0, 3).join(', ') 
+          : 'Знайдено';
+        searchStatus.textContent = displayName;
       } else {
         searchStatus.textContent = 'Нічого не знайдено в Україні';
       }
-    } catch {
-      searchStatus.textContent = 'Помилка пошуку';
+    } catch (err) {
+      console.error('Помилка пошуку:', err);
+      searchStatus.textContent = 'Помилка пошуку (перевірте консоль)';
     }
   };
 
