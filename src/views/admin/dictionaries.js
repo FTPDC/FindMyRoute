@@ -142,28 +142,143 @@ function setCityCoords(lat, lng, shouldGeocode = false) {
 }
 
 function openLargeDictMapDialog() {
-  const dlg = h('dialog', { style: 'width: min(960px, 95vw); padding: 18px;' });
-  const closeBtn = h('button', { type: 'button', class: 'btn sm', onclick: () => dlg.close() }, 'Готово');
-  const header = h('div', { class: 'row between', style: 'margin-bottom: 10px;' }, h('h3', {}, 'Вибір точки на великій карті'), closeBtn);
-  const mapBox = h('div', { style: 'width: 100%; height: 65vh; min-height: 380px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line);' });
-  dlg.append(header, mapBox); document.body.append(dlg); dlg.showModal();
+  const dlg = h('dialog', {
+    style: 'width: 96vw; max-width: 96vw; height: 94vh; max-height: 94vh; padding: 18px; display: flex; flex-direction: column; overflow: hidden;'
+  });
 
-  let largeMap = L.map(mapBox).setView([49.0, 31.0], 6);
-  baseLayer().addTo(largeMap);
+  const closeBtn = h('button', {
+    type: 'button',
+    class: 'btn sm',
+    onclick: () => dlg.close()
+  }, 'Готово');
+
+  const header = h('div', {
+    class: 'row between',
+    style: 'margin-bottom: 10px; flex-shrink: 0;'
+  }, h('h3', {}, 'Вибір точки на великій карті'), closeBtn);
+
+  const searchInput = h('input', {
+    type: 'search',
+    placeholder: 'Знайти населений пункт на карті (наприклад, Дунаївці або Рокитне)…',
+    style: 'flex: 1; min-width: 0;'
+  });
+
+  const searchStatus = h('div', { class: 'muted', style: 'font-size: 13px; margin-bottom: 8px; flex-shrink: 0;' });
+
+  const mapBox = h('div', {
+    style: 'width: 100%; flex: 1; min-height: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--line);'
+  });
+
+  let largeMap = null;
   let marker = null;
 
-  largeMap.on('click', async (e) => {
-    if (marker) largeMap.removeLayer(marker);
-    marker = L.marker(e.latlng).addTo(largeMap);
-    setCityCoords(e.latlng.lat, e.latlng.lng, false);
+  const placePoint = async (lat, lng, autoFillName = false) => {
+    const latNum = Number(lat);
+    const lngNum = Number(lng);
+    if (Number.isNaN(latNum) || Number.isNaN(lngNum)) return;
+
+    if (largeMap) {
+      if (marker) largeMap.removeLayer(marker);
+      marker = L.marker([latNum, lngNum]).addTo(largeMap);
+    }
+
+    // setCityCoords вже записує .toFixed(5) у #dictLat/#dictLng і синхронізує малу карту
+    setCityCoords(latNum, lngNum, false);
+
     const nameInput = $('#dictCityName');
-    if (nameInput && !nameInput.value.trim()) {
+    if (autoFillName && nameInput && !nameInput.value.trim()) {
       nameInput.value = 'Визначення...';
-      try { nameInput.value = (await reverseGeocode(e.latlng.lat, e.latlng.lng)) || ''; } catch { nameInput.value = ''; }
+      try {
+        nameInput.value = (await reverseGeocode(latNum, lngNum)) || '';
+      } catch {
+        nameInput.value = '';
+      }
+    }
+  };
+
+  const runMapSearch = async () => {
+    const q = searchInput.value.trim();
+    if (!q || !largeMap) return;
+
+    searchStatus.textContent = 'Пошук…';
+    try {
+      // Photon + bbox України (minLon,minLat,maxLon,maxLat) — обмежує результати нашою територією
+      const url =
+        'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) +
+        '&limit=5&lang=uk&bbox=22.0,44.0,40.5,52.5';
+      const res = await fetch(url);
+      const data = await res.json();
+
+      const features = Array.isArray(data?.features) ? data.features : [];
+      // додатковий фільтр про всяк випадок (bbox не завжди гарантує країну)
+      const ua = features.filter((f) => String(f.properties?.countrycode || '').toUpperCase() === 'UA');
+      const hit = ua[0];
+
+      if (hit) {
+        const [lon, lat] = hit.geometry.coordinates;
+        largeMap.setView([lat, lon], 12);
+        await placePoint(lat, lon, false);
+        const p = hit.properties || {};
+        const parts = [
+          p.name,
+          p.city && p.city !== p.name ? p.city : null,
+          p.state,
+        ].filter(Boolean);
+        searchStatus.textContent = parts.slice(0, 3).join(', ') || 'Знайдено';
+      } else {
+        searchStatus.textContent = 'Нічого не знайдено в Україні';
+      }
+    } catch {
+      searchStatus.textContent = 'Помилка пошуку';
+    }
+  };
+
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runMapSearch();
     }
   });
-  dlg.addEventListener('close', () => { largeMap.remove(); dlg.remove(); });
-  setTimeout(() => largeMap.invalidateSize(), 50);
+
+  const searchBar = h('div', {
+    class: 'row',
+    style: 'margin-bottom: 10px; flex-shrink: 0; flex-wrap: wrap; gap: 8px;'
+  },
+    searchInput,
+    h('button', { type: 'button', class: 'btn', onclick: runMapSearch }, 'Знайти')
+  );
+
+  dlg.append(header, searchBar, searchStatus, mapBox);
+  document.body.append(dlg);
+
+  const onResize = () => { if (largeMap) largeMap.invalidateSize(); };
+  window.addEventListener('resize', onResize);
+
+  dlg.addEventListener('close', () => {
+    window.removeEventListener('resize', onResize);
+    if (largeMap) { largeMap.remove(); largeMap = null; }
+    dlg.remove();
+  });
+
+  dlg.showModal();
+
+  const curLat = parseFloat($('#dictLat')?.value);
+  const curLng = parseFloat($('#dictLng')?.value);
+  const startCenter = (!isNaN(curLat) && !isNaN(curLng)) ? [curLat, curLng] : [49.0, 31.0];
+  const startZoom = (!isNaN(curLat) && !isNaN(curLng)) ? 10 : 6;
+
+  largeMap = L.map(mapBox).setView(startCenter, startZoom);
+  baseLayer().addTo(largeMap);
+
+  if (!isNaN(curLat) && !isNaN(curLng)) {
+    marker = L.marker([curLat, curLng]).addTo(largeMap);
+  }
+
+  largeMap.on('click', async (e) => {
+    await placePoint(e.latlng.lat, e.latlng.lng, true);
+  });
+
+  setTimeout(() => largeMap && largeMap.invalidateSize(), 60);
 }
 
 function mountDictPicker() {
