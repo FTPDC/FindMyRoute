@@ -6,7 +6,7 @@ import { routeError, scheduleError, cityError } from '../../lib/validate.js';
 import { val, field, fail, run, reloadData } from './shared.js';
 
 let selectedRouteId = null;
-
+ 
 export function renderRoutesView() {
   const filter = h('input', { type: 'search', placeholder: 'Фільтр за № або містом…', oninput: () => drawList() });
   const list = h('div', { class: 'list' });
