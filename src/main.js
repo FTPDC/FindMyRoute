@@ -6,7 +6,7 @@ import { loadAll, getUser, onAuth, checkAdmin } from './lib/api.js';
 import { kyivNow } from './lib/time.js';
 import { toast } from './ui.js';
 import { initSearch, renderSearch, refreshCountdowns } from './views/search.js';
-import { initAdmin, renderAdmin } from './views/admin.js';
+import { initAdmin, renderAdmin } from './views/admin/index.js';
 import { unmountMaps } from './views/routeMap.js';
 
 const badge = (text, cls = '') => { const b = $('#dbBadge'); b.className = `badge ${cls}`; b.textContent = text; };
