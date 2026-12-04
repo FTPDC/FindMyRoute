@@ -22,10 +22,10 @@ function highlight(text, q) {
 }
 
 function shortDesc(d = '') {
-  const p = d.split(/\s*(?:-|–|—|→|->|\/)\s*/).filter(Boolean);
-  return p.length <= 3 ? d : `${p[0]} - ${p[1]} … ${p.at(-1)}`;
+  // ТУТ ЗМІНА: розділяємо по стрілці або комі
+  const p = d.split(/\s*(?:→|->|>|,|\|)\s*/).filter(Boolean);
+  return p.length <= 3 ? d : `${p[0]} → ${p[1]} … ${p.at(-1)}`;
 }
-
 export function countdownEl(day, time) {
   const c = closingCountdown(day, time);
   return h('span', { class: `cd ${c ? c.level : 'hidden'}`, 'data-day': day || '', 'data-time': time || '', title: c ? `Найближче закриття: ${c.title} (Київ)` : null },
