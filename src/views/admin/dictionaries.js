@@ -45,8 +45,7 @@ export function renderDictionaries() {
       dictPicker.removeLayer(dictPicker._cityMarker);
       dictPicker._cityMarker = null;
     }
-    // Оновлюємо лише кнопку, без перемальовування всієї сторінки
-    $('#btnSaveCity').textContent = 'Зберегти місто';
+    if ($('#btnSaveCity')) $('#btnSaveCity').textContent = 'Зберегти місто';
   };
 
   const selectCityForEdit = (item) => {
@@ -116,7 +115,6 @@ export function renderDictionaries() {
     h('div', { class: 'grid2', style: 'align-items: start;' }, leftCityCol, rightMapCol)
   );
 
-  // Ініціалізуємо карту після того, як DOM згенеровано
   setTimeout(() => mountDictPicker(), 100);
 
   return h('div', { class: 'stack' }, topRow, citiesCard);
