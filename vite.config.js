@@ -9,7 +9,7 @@ const csp = [
   "img-src 'self' data: https://server.arcgisonline.com",
   "font-src 'self' data:",
   "connect-src 'self' https://*.supabase.co https://photon.komoot.io https://router.project-osrm.org",
-  "frame-src https://www.google.com",
+  "frame-src https://www.google.com https://docs.google.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
