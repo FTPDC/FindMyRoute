@@ -36,17 +36,122 @@ export function renderRoutesView() {
 }
 
 function routeEditor(r) {
+  // 1. Розбиваємо текст на масив міст
+  let currentStops = (r.route_description || '')
+    .split(/\s*(?:-|–|—|→|->|\/|,|\|)\s*/)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  // Приховане поле для форми
+  const hiddenInput = h('input', { type: 'hidden', name: 'd', value: r.route_description || '' });
+  const listContainer = h('div', { class: 'sortable-list' });
+
+  // Функція малювання списку
+  const renderStops = () => {
+    listContainer.replaceChildren(...currentStops.map((stop, index) => {
+      const item = h('div', { class: 'sortable-item', draggable: 'true', 'data-index': index },
+        h('div', { class: 'drag-handle', title: 'Перетягніть мишкою' }, '⠿'),
+        h('span', { class: 'badge stop-num' }, `#${index + 1}`),
+        h('span', { class: 'stop-text' }, stop),
+        
+        // Стрілочки для зручності на мобільних
+        h('div', { class: 'row', style: 'gap: 4px; margin-left: auto;' },
+          h('button', { type: 'button', class: 'btn-arrow', onclick: () => moveStop(index, -1) }, '▲'),
+          h('button', { type: 'button', class: 'btn-arrow', onclick: () => moveStop(index, 1) }, '▼')
+        )
+      );
+      return item;
+    }));
+    
+    // Оновлюємо приховане поле
+    hiddenInput.value = currentStops.join(' - ');
+    attachDragEvents();
+  };
+
+  // Логіка для стрілочок
+  const moveStop = (index, direction) => {
+    if (index + direction < 0 || index + direction >= currentStops.length) return;
+    const temp = currentStops[index];
+    currentStops[index] = currentStops[index + direction];
+    currentStops[index + direction] = temp;
+    renderStops();
+  };
+
+  // Логіка Drag-and-Drop
+  const attachDragEvents = () => {
+    let draggedItem = null;
+
+    Array.from(listContainer.children).forEach(item => {
+      item.ondragstart = (e) => {
+        draggedItem = item;
+        e.dataTransfer.effectAllowed = 'move';
+        setTimeout(() => item.classList.add('sortable-ghost'), 0);
+      };
+      item.ondragend = () => {
+        item.classList.remove('sortable-ghost');
+        // Оновлюємо масив на основі нового DOM
+        currentStops = Array.from(listContainer.children).map(el => el.querySelector('.stop-text').textContent);
+        renderStops();
+      };
+      item.ondragover = (e) => {
+        e.preventDefault();
+        const bounding = item.getBoundingClientRect();
+        const offset = e.clientY - bounding.top;
+        // Визначаємо, куди кидаємо (вище чи нижче середини)
+        if (offset > bounding.height / 2) {
+          item.style.borderBottom = '2px solid var(--brand)';
+          item.style.borderTop = '';
+        } else {
+          item.style.borderTop = '2px solid var(--brand)';
+          item.style.borderBottom = '';
+        }
+      };
+      item.ondragleave = () => {
+        item.style.borderBottom = '';
+        item.style.borderTop = '';
+      };
+      item.ondrop = (e) => {
+        e.preventDefault();
+        item.style.borderBottom = '';
+        item.style.borderTop = '';
+        if (item !== draggedItem) {
+          const bounding = item.getBoundingClientRect();
+          const offset = e.clientY - bounding.top;
+          const nextItem = offset > bounding.height / 2 ? item.nextSibling : item;
+          listContainer.insertBefore(draggedItem, nextItem);
+        }
+      };
+    });
+  };
+
+  renderStops();
+
   const form = h('form', { class: 'card stack', onsubmit(e) {
     e.preventDefault(); const fd = new FormData(form);
-    const patch = { route_number: parseInt(val(fd, 'n'), 10), origin: val(fd, 'o'), route_description: val(fd, 'd'), is_active: fd.has('a') };
+    const patch = { 
+      route_number: parseInt(val(fd, 'n'), 10), 
+      origin: val(fd, 'o'), 
+      route_description: val(fd, 'd'), // Беремо оновлений рядок
+      is_active: fd.has('a') 
+    };
     const msg = routeError(patch); if (msg) return toast(msg, 'error');
     run(() => api.updateRow('routes', r.id, patch), 'Маршрут збережено');
-  } }, h('h3', {}, 'Паспорт маршруту'),
-    h('div', { class: 'grid3' }, field('№', 'n', r.route_number, { type: 'number', min: 1, max: 9999, required: true }), field('Звідки', 'o', r.origin, { required: true }),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'a', checked: r.is_active }), 'Активний')),
-    h('label', { class: 'field' }, h('span', {}, 'Послідовність зупинок'), h('textarea', { name: 'd', rows: 2, maxlength: 1000 }, r.route_description || '')),
-    h('button', { class: 'btn primary', type: 'submit' }, 'Зберегти'));
-
+  } }, 
+    h('h3', {}, 'Паспорт маршруту'),
+    h('div', { class: 'grid3' }, 
+      field('№', 'n', r.route_number, { type: 'number', min: 1, max: 9999, required: true }), 
+      field('Звідки', 'o', r.origin, { required: true }),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'a', checked: r.is_active }), 'Активний')
+    ),
+    
+    h('div', { class: 'field' },
+      h('span', {}, 'Послідовність зупинок (перетягніть або використайте стрілки)'),
+      hiddenInput,
+      listContainer
+    ),
+    
+    h('button', { class: 'btn primary', type: 'submit' }, 'Зберегти')
+  );
   const scheds = state.schedules.filter((s) => s.route_id === r.id).map(scheduleForm);
 
   const cityInput = h('select', { id: 'newCity', style: 'flex:1; padding: 9px 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--bg)' },
