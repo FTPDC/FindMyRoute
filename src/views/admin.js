@@ -41,7 +41,7 @@ export function renderAdmin() {
 }
 
 function openAccessRequestDialog() {
-  const formUrl = 'https://docs.google.com/forms/d/e/1FAIpQLSek6jZdcP4gs3t_PE_UH3dFpTwauPIJFTaiWN_S70_GdqthOA/viewform?embedded=true';
+  const formUrl = 'https://forms.gle/Tqz6PmQ9HunWuGWS6';
   const dlg = h('dialog', {
     style: 'width: min(720px, 95vw); max-height: 90vh; padding: 18px; overflow: hidden;'
   });
