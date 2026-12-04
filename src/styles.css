@@ -73,3 +73,69 @@ dialog.wide{width:min(1100px,96vw);height:88vh}dialog.wide[open]{display:flex;fl
 .toast{padding:11px 16px;border-radius:12px;font-size:.82rem;font-weight:600;color:#fff;background:#1e293b;box-shadow:var(--sh);animation:in .25s}.toast.success{background:#059669}.toast.error{background:#e11d48}
 @keyframes in{from{opacity:0;translate:0 8px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Drag and Drop Стилі */
+.sortable-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sortable-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  font-size: 0.9rem;
+  transition: background 0.2s;
+}
+
+.sortable-item:hover { border-color: var(--brand); }
+
+.drag-handle {
+  cursor: grab;
+  color: var(--muted);
+  font-size: 1.4rem;
+  padding: 0 4px;
+  user-select: none;
+}
+.drag-handle:active { cursor: grabbing; }
+
+.sortable-item .badge {
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--brand);
+  font-weight: 700;
+  min-width: 32px;
+  text-align: center;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.stop-text {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sortable-ghost { opacity: 0.4; background: var(--bg); border-style: dashed; }
+
+/* Стрілочки */
+.btn-arrow {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  transition: all 0.2s;
+}
+.btn-arrow:hover { background: var(--surface); color: var(--brand); border-color: var(--brand); }
