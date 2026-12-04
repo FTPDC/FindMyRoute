@@ -1,4 +1,4 @@
-import { h, $ } from '../../lib/dom.js';
+import { h } from '../../lib/dom.js';
 import { state } from '../../state.js';
 import { toast } from '../../ui.js';
 import * as api from '../../lib/api.js';
@@ -29,7 +29,6 @@ export function renderRoutesView() {
   drawList();
   drawEditor();
 
-  // Видалено дублювання header, який є в index.js
   return h('div', { class: 'stack' },
     h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: newRouteDialog }, '+ Новий маршрут')),
     h('div', { class: 'admin-grid' }, h('aside', { class: 'card' }, h('h3', {}, `Маршрути (${state.routes.length})`), filter, list), editor)
