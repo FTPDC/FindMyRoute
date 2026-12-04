@@ -75,10 +75,20 @@ export async function roadGeometry(points) {
 
 export function waypoints(route, cities) {
   const out = [], seen = new Set();
-  const add = (raw) => { const c = String(raw || '').trim(), k = cityKey(c); if (k && !seen.has(k)) { seen.add(k); out.push(c); } };
+  const add = (raw) => { 
+    const c = String(raw || '').trim(); 
+    const k = cityKey(c); 
+    if (k && !seen.has(k)) { seen.add(k); out.push(c); } 
+  };
+  
   add(route.origin);
-  String(route.route_description || '').split(/\s*(?:-|–|—|→|->|\/|,|\|)\s*/)
-    .filter((p) => p.trim().length > 1 && !/^(маршрут|рейс|№\d+)/i.test(p.trim())).forEach(add);
+  
+  // ТУТ ЗМІНА: розділяємо ТІЛЬКИ по стрілці або комі. Дефіс більше не ламає міста!
+  String(route.route_description || '')
+    .split(/\s*(?:→|->|>|,|\|)\s*/)
+    .filter((p) => p.trim().length > 1 && !/^(маршрут|рейс|№\d+)/i.test(p.trim()))
+    .forEach(add);
+    
   cities.filter((c) => c.route_id === route.id).forEach((c) => add(c.city_name));
   return out.slice(0, 18);
 }
