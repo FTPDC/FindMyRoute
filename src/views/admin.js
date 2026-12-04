@@ -40,6 +40,36 @@ export function renderAdmin() {
   if (currentTab === 'dictionaries') mountDictPicker();
 }
 
+function openAccessRequestDialog() {
+  const formUrl = 'https://docs.google.com/forms/d/e/1FAIpQLSek6jZdcP4gs3t_PE_UH3dFpTwauPIJFTaiWN_S70_GdqthOA/viewform?embedded=true';
+  const dlg = h('dialog', {
+    style: 'width: min(720px, 95vw); max-height: 90vh; padding: 18px; overflow: hidden;'
+  });
+
+  const closeBtn = h('button', {
+    type: 'button',
+    class: 'btn sm',
+    onclick: () => dlg.close()
+  }, 'Закрити');
+
+  const header = h('div', {
+    class: 'row between',
+    style: 'margin-bottom: 12px;'
+  }, h('h3', {}, 'Запит на доступ до адмін-панелі'), closeBtn);
+
+  const frame = h('iframe', {
+    src: formUrl,
+    title: 'Форма запиту на доступ',
+    loading: 'lazy',
+    style: 'width: 100%; height: 76vh; max-height: 760px; border: 0; border-radius: 12px; display: block;'
+  });
+
+  dlg.append(header, frame);
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 function loginCard() {
   const err = h('div', { class: 'alert hidden', role: 'alert' });
   const btn = h('button', { class: 'btn primary block', type: 'submit' }, 'Увійти');
@@ -51,7 +81,15 @@ function loginCard() {
     btn.disabled = false;
   } }, field('Email', 'email', '', { type: 'email', required: true, autocomplete: 'username' }),
     field('Пароль', 'password', '', { type: 'password', required: true, autocomplete: 'current-password', maxlength: 200 }), err, btn);
-  return h('div', { class: 'card narrow' }, h('h2', {}, 'Вхід для адміністратора'), form);
+
+  const requestBtn = h('button', {
+    type: 'button',
+    class: 'link',
+    style: 'text-align:center; width:100%; margin-top:4px;',
+    onclick: openAccessRequestDialog
+  }, 'Немає облікового запису? Подати заявку на доступ');
+
+  return h('div', { class: 'card narrow' }, h('h2', {}, 'Вхід для адміністратора'), form, requestBtn);
 }
 
 function dashboard() {
