@@ -92,17 +92,38 @@ function loginCard() {
 }
 
 function dashboard() {
-  const header = h('div', { class: 'card row between' },
+   const header = h('div', { class: 'card row between', style: 'flex-wrap: wrap; gap: 12px;' },
     h('div', {}, h('b', {}, state.user.email), h('div', { class: 'muted' }, 'Адміністратор')),
-    h('div', { class: 'row' },
+    h('div', { class: 'row', style: 'flex-wrap: wrap; gap: 6px;' },
       h('button', { class: 'btn ' + (currentTab === 'routes' ? 'primary' : ''), onclick: () => { currentTab = 'routes'; renderAdmin(); } }, 'Маршрути'),
       h('button', { class: 'btn ' + (currentTab === 'dictionaries' ? 'primary' : ''), onclick: () => { currentTab = 'dictionaries'; renderAdmin(); } }, 'Довідники'),
+      
+      // Нові вкладки:
+      h('button', { class: 'btn ' + (currentTab === 'timings_np' ? 'primary' : ''), onclick: () => { currentTab = 'timings_np'; renderAdmin(); } }, 'Тайминги НП'),
+      h('button', { class: 'btn ' + (currentTab === 'timings_pickup' ? 'primary' : ''), onclick: () => { currentTab = 'timings_pickup'; renderAdmin(); } }, 'Самовивіз'),
+      h('button', { class: 'btn ' + (currentTab === 'timings_store' ? 'primary' : ''), onclick: () => { currentTab = 'timings_store'; renderAdmin(); } }, 'Магазин'),
+      h('button', { class: 'btn ' + (currentTab === 'timings_dropshipping' ? 'primary' : ''), onclick: () => { currentTab = 'timings_dropshipping'; renderAdmin(); } }, 'Дропшипінг'),
+
       h('button', { class: 'btn', onclick: () => api.signOut() }, 'Вийти')
     )
   );
 
+  // Рендер відповідної вкладки
   if (currentTab === 'dictionaries') {
     return h('div', { class: 'stack' }, header, renderDictionaries());
+  }
+  
+  if (currentTab === 'timings_np') {
+    return h('div', { class: 'stack' }, header, renderTimingsNP());
+  }
+  if (currentTab === 'timings_pickup') {
+    return h('div', { class: 'stack' }, header, renderTimingsPickup());
+  }
+  if (currentTab === 'timings_store') {
+    return h('div', { class: 'stack' }, header, renderTimingsStore());
+  }
+  if (currentTab === 'timings_dropshipping') {
+    return h('div', { class: 'stack' }, header, renderTimingsDropshipping());
   }
 
   const filter = h('input', { type: 'search', placeholder: 'Фільтр за № або містом…', oninput: () => drawList() });
