@@ -139,3 +139,111 @@ dialog.wide{width:min(1100px,96vw);height:88vh}dialog.wide[open]{display:flex;fl
   transition: all 0.2s;
 }
 .btn-arrow:hover { background: var(--surface); color: var(--brand); border-color: var(--brand); }
+/* --- Стилі для публічних таймингів --- */
+.tm-card {
+  background: var(--bg-soft, #f9fafb);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.tm-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.tm-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tm-subtitle {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 4px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tm-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.tm-badge.green { background: #dcfce7; color: #166534; }
+.tm-badge.blue { background: #dbeafe; color: #1e40af; }
+.tm-badge.purple { background: #f3e8ff; color: #6b21a8; }
+.tm-badge.orange { background: #ffedd5; color: #9a3412; }
+.tm-badge.red { background: #fee2e2; color: #991b1b; }
+
+/* Сітка для карток (Самовивіз, Дропшипінг) */
+.tm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.tm-grid-cell {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+.tm-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.tm-value {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Таблиця для НП та Магазинів */
+.tm-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+.tm-table th {
+  text-align: left;
+  padding: 10px;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.tm-table td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+/* Клікабельний текст для копіювання */
+.copyable {
+  cursor: pointer;
+  border-bottom: 1px dashed var(--muted);
+  transition: all 0.2s;
+}
+.copyable:hover {
+  color: var(--accent, #6366f1);
+  border-bottom-color: var(--accent, #6366f1);
+}
+
+/* Темна тема (якщо у вас є перемикач) */
+@media (prefers-color-scheme: dark) {
+  .tm-badge.green { background: #064e3b; color: #a7f3d0; }
+  .tm-badge.blue { background: #1e3a8a; color: #bfdbfe; }
+  .tm-badge.purple { background: #4c1d95; color: #e9d5ff; }
+  .tm-badge.orange { background: #7c2d12; color: #fed7aa; }
+  .tm-badge.red { background: #7f1d1d; color: #fecaca; }
+}
