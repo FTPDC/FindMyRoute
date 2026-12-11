@@ -1,10 +1,9 @@
 import { h, $ } from '../lib/dom.js';
 import { state } from '../state.js';
 import { renderNPView } from './timings/npView.js';
-// Імпорти інших видів додамо пізніше:
-// import { renderPickupView } from './timings/pickupView.js';
-// import { renderStoreView } from './timings/storeView.js';
-// import { renderDropshippingView } from './timings/dropshippingView.js';
+import { renderPickupView } from './timings/pickupView.js';
+import { renderStoreView } from './timings/storeView.js';
+import { renderDropshippingView } from './timings/dropshippingView.js';
 
 let currentSubTab = 'np';
 
@@ -21,9 +20,9 @@ export function renderPublicTimings() {
 
     let content;
     if (currentSubTab === 'np') content = renderNPView(state.timings_np || []);
-    // else if (currentSubTab === 'pickup') content = renderPickupView(state.timings_pickup || []);
-    // else if (currentSubTab === 'store') content = renderStoreView(state.timings_store || []);
-    // else if (currentSubTab === 'dropshipping') content = renderDropshippingView(state.timings_dropshipping || []);
+    else if (currentSubTab === 'pickup') content = renderPickupView(state.timings_pickup || []);
+    else if (currentSubTab === 'store') content = renderStoreView(state.timings_store || []);
+    else if (currentSubTab === 'dropshipping') content = renderDropshippingView(state.timings_dropshipping || []);
 
     view.replaceChildren(h('div', { class: 'stack' }, subTabs, content));
   };
