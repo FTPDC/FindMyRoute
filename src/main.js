@@ -8,6 +8,7 @@ import { toast } from './ui.js';
 import { initSearch, renderSearch, refreshCountdowns } from './views/search.js';
 import { initAdmin, renderAdmin } from './views/admin/index.js';
 import { unmountMaps } from './views/routeMap.js';
+import { renderPublicTimings } from './views/timingsPublic.js';
 
 const badge = (text, cls = '') => { const b = $('#dbBadge'); b.className = `badge ${cls}`; b.textContent = text; };
 
@@ -26,7 +27,14 @@ function setTab(tab) {
   document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   $('#publicView').classList.toggle('hidden', tab !== 'public');
   $('#adminView').classList.toggle('hidden', tab !== 'admin');
-  if (tab === 'public') renderSearch(); else unmountMaps();
+  $('#timingsView').classList.toggle('hidden', tab !== 'timings');
+     if (tab === 'public') {
+        renderSearch();
+      } else if (tab === 'timings') {
+        renderPublicTimings(); // ДОДАНО
+      } else {
+        unmountMaps();
+      }
 }
 
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
