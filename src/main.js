@@ -46,7 +46,7 @@ initAdmin(reload);
 const tick = () => { $('#clock').textContent = kyivNow().clock; refreshCountdowns(); };
 tick(); setInterval(tick, 30000);
 
-// Не робимо await supabase-запитів прямо в колбеку onAuthStateChange (може заблокувати SDK).
+// Не робимо await supabase-запитів прямо в колбеку onAuthStateChange (може заблокувати SDK). 
 onAuth((user) => setTimeout(async () => {
   state.user = user;
   state.isAdmin = user ? await checkAdmin().catch(() => false) : false;
