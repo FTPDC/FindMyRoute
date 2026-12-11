@@ -2,32 +2,29 @@ import { h, $ } from '../../lib/dom.js';
 import { state } from '../../state.js';
 import { toast } from '../../ui.js';
 import * as api from '../../lib/api.js';
-import { run } from './shared.js'; // Використовуємо ваш хелпер для запитів та перезавантаження
+import { run } from './shared.js';
 
-// --- ДОПОМІЖНІ ФУНКЦІЇ ---
-
-// Генерує випадаючий список на основі довідника
-function buildSelect(name, options, currentValue, emptyLabel = '— Оберіть —') {
+// --- ВИПРАВЛЕНО: Тепер функція приймає і label (назву), і key (системне ім'я) ---
+function buildSelect(label, key, options, currentValue, emptyLabel = '— Оберіть —') {
   const opts = options.map(opt => {
     const val = typeof opt === 'string' ? opt : opt.name;
     return h('option', { value: val, selected: val === currentValue }, val);
   });
 
-  // Якщо поточного значення немає в довіднику (наприклад, склад перейменували), додаємо його, щоб не втратити дані
   if (currentValue && !options.some(o => (typeof o === 'string' ? o : o.name) === currentValue)) {
     opts.push(h('option', { value: currentValue, selected: true }, `${currentValue} (немає в довіднику)`));
   }
 
   return h('label', { class: 'field' }, 
-    h('span', {}, name), 
-    h('select', { name: name }, 
+    h('span', {}, label), 
+    // ВИПРАВЛЕНО: тепер атрибут name дорівнює key (наприклад, "warehouse")
+    h('select', { name: key }, 
       h('option', { value: '' }, emptyLabel),
       ...opts
     )
   );
 }
 
-// Генерує звичайне текстове поле
 function buildInput(label, key, value, isTextArea = false) {
   return h('label', { class: 'field' }, 
     h('span', {}, label),
@@ -37,7 +34,6 @@ function buildInput(label, key, value, isTextArea = false) {
   );
 }
 
-// --- МОДАЛЬНЕ ВІКНО ДЛЯ ДОДАВАННЯ/РЕДАГУВАННЯ ---
 function openTimingDialog(tableName, title, columns, existingRow = null) {
   const dlg = h('dialog', { style: 'width: min(800px, 95vw); padding: 20px;' });
   const form = h('form', { class: 'stack', style: 'max-height: 80vh; overflow-y: auto; padding-right: 8px;' });
@@ -45,19 +41,17 @@ function openTimingDialog(tableName, title, columns, existingRow = null) {
   const isEdit = !!existingRow;
   const dialogTitle = isEdit ? `Редагувати: ${title}` : `Додати: ${title}`;
 
-  // Генеруємо поля форми
   const formFields = columns.map(col => {
     const val = existingRow ? existingRow[col.key] : '';
     
-    // Поля, які беремо з довідників
+    // ВИПРАВЛЕНО: передаємо col.label та col.key
     if (col.type === 'warehouse') {
-      return buildSelect(col.label, state.warehouses, val);
+      return buildSelect(col.label, col.key, state.warehouses, val);
     }
     if (col.type === 'subcategory') {
-      return buildSelect(col.label, state.subcategories, val);
+      return buildSelect(col.label, col.key, state.subcategories, val);
     }
     
-    // Звичайні текстові поля
     return buildInput(col.label, col.key, val, col.type === 'textarea');
   });
 
@@ -74,12 +68,10 @@ function openTimingDialog(tableName, title, columns, existingRow = null) {
           const fd = new FormData(form);
           const payload = {};
           
-          // Збираємо дані з форми
           columns.forEach(col => {
             payload[col.key] = String(fd.get(col.key) || '').trim() || null;
           });
 
-          // Зберігаємо в БД
           const action = isEdit 
             ? () => api.updateRow(tableName, existingRow.id, payload)
             : () => api.insertRow(tableName, payload);
@@ -96,22 +88,19 @@ function openTimingDialog(tableName, title, columns, existingRow = null) {
   dlg.showModal();
 }
 
-// --- УНІВЕРСАЛЬНИЙ РЕНДЕР ТАБЛИЦІ ---
 export function renderTimingsTable(title, tableName, columns) {
   const data = state[tableName] || [];
 
-  // Хелпер для комірок
   const td = (text) => h('td', { style: 'padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 13px; vertical-align: top; max-width: 300px; word-wrap: break-word;' }, text || '—');
 
   const table = h('table', { style: 'width: 100%; border-collapse: collapse; text-align: left;' },
     h('thead', {}, h('tr', {}, 
       columns.map(col => h('th', { style: 'padding: 12px; border-bottom: 2px solid var(--line); font-weight: 600; font-size: 12px; text-transform: uppercase; color: var(--muted); white-space: nowrap;' }, col.label)),
-      h('th', { style: 'padding: 12px; border-bottom: 2px solid var(--line); width: 80px;' }, 'Дії') // Колонка для кнопок
+      h('th', { style: 'padding: 12px; border-bottom: 2px solid var(--line); width: 80px;' }, 'Дії')
     )),
     h('tbody', {}, 
       data.length ? data.map(row => h('tr', {}, 
         columns.map(col => td(row[col.key])),
-        // Кнопки редагування та видалення
         h('td', { style: 'padding: 10px; border-bottom: 1px solid var(--line); white-space: nowrap;' },
           h('button', { class: 'btn sm', style: 'margin-right: 6px;', onclick: () => openTimingDialog(tableName, title, columns, row) }, '✎'),
           h('button', { class: 'btn danger sm', onclick: () => {
@@ -132,8 +121,6 @@ export function renderTimingsTable(title, tableName, columns) {
     h('div', { style: 'overflow-x: auto;' }, table)
   );
 }
-
-// --- КОНФІГУРАЦІЇ ДЛЯ КОЖНОЇ ВКЛАДКИ ---
 
 export function renderTimingsNP() {
   const columns = [
