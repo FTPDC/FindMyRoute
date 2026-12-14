@@ -10,7 +10,7 @@ let dictPicker = null, editingCityId = null;
 
 export function renderDictionaries() {
   const drawSimpleDict = (type, title, items) => {
-    const input = h('input', { placeholder: `Нова назва (${title.toLowerCase()})…` });
+    const input = h('input', { placeholder: `Нова назва (${title.toLowerCase()})…`, name: `new_${type}` });
     const addBtn = h('button', { type: 'button', class: 'btn primary', onclick: () => {
       const n = input.value.trim(); if (!n) return;
       run(() => api.insertRow(type, { name: n }), `Додано до «${title}»`);
@@ -33,6 +33,80 @@ export function renderDictionaries() {
           h('button', { type: 'button', class: 'x', title: 'Видалити', onclick: () => confirm(`Видалити «${item.name}»?`) && run(() => api.deleteRow(type, item.id), 'Видалено') }, '✕')
         )
       ))
+    );
+  };
+
+  // --- НОВА ФУНКЦІЯ ДЛЯ ПІДКАТЕГОРІЙ З ЧАСОМ ---
+  const drawSubcategoriesDict = (items) => {
+    const input = h('input', { placeholder: 'Нова підкатегорія…', name: 'new_subcategory' });
+    const addBtn = h('button', {
+      type: 'button',
+      class: 'btn primary',
+      onclick: () => {
+        const n = input.value.trim();
+        if (!n) return;
+        run(() => api.insertRow('subcategories', { name: n }), `Додано «${n}»`);
+        input.value = '';
+      }
+    }, 'Додати');
+
+    const editName = (item) => {
+      const newName = prompt('Нова назва:', item.name);
+      if (newName && newName.trim() && newName.trim() !== item.name) {
+        run(() => api.updateRow('subcategories', item.id, { name: newName.trim() }), 'Назву оновлено');
+      }
+    };
+
+    const rows = items.map((item) => {
+      const timeInput = h('input', {
+        name: `cutoff_${item.id}`,
+        value: item.cutoff_time || '',
+        placeholder: 'напр. 15:00',
+        title: 'Граничний час замовлення / таймінг закриття',
+        style: 'width: 115px; padding: 6px 8px; font-size: 13px;'
+      });
+
+      const saveTime = () => {
+        const val = timeInput.value.trim();
+        if (val === (item.cutoff_time || '')) return;
+        run(() => api.updateRow('subcategories', item.id, { cutoff_time: val || null }), `Час для «${item.name}» оновлено`);
+      };
+
+      timeInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveTime();
+        }
+      });
+
+      return h('div', {
+        class: 'row between',
+        style: 'padding: 8px 0; border-bottom: 1px solid var(--line); gap: 8px; flex-wrap: wrap;'
+      },
+        h('span', {
+          style: 'cursor:pointer; flex: 1; min-width: 120px;',
+          title: 'Натисніть, щоб перейменувати',
+          onclick: () => editName(item)
+        }, item.name),
+        timeInput,
+        h('button', {
+          type: 'button',
+          class: 'btn sm primary',
+          onclick: saveTime
+        }, 'OK'),
+        h('button', {
+          type: 'button',
+          class: 'x',
+          title: 'Видалити',
+          onclick: () => confirm(`Видалити «${item.name}»?`) && run(() => api.deleteRow('subcategories', item.id), 'Видалено')
+        }, '✕')
+      );
+    });
+
+    return h('div', { class: 'card stack' },
+      h('h3', {}, `Підкатегорії (${items.length})`),
+      h('div', { class: 'row' }, input, addBtn),
+      h('div', { class: 'list', style: 'max-height: 280px; overflow: auto;' }, rows)
     );
   };
 
@@ -75,7 +149,7 @@ export function renderDictionaries() {
     }
   };
 
-  const cityFilter = h('input', { type: 'search', placeholder: 'Пошук міста…', oninput: () => drawCitiesList() });
+  const cityFilter = h('input', { type: 'search', placeholder: 'Пошук міста…', name: 'city_search', oninput: () => drawCitiesList() });
   const citiesListBox = h('div', { class: 'list', style: 'max-height: 260px; overflow: auto;' });
 
   const drawCitiesList = () => {
@@ -95,7 +169,7 @@ export function renderDictionaries() {
 
   const topRow = h('div', { class: 'grid2' },
     drawSimpleDict('warehouses', 'Склади', state.warehouses),
-    drawSimpleDict('subcategories', 'Підкатегорії', state.subcategories)
+    drawSubcategoriesDict(state.subcategories)
   );
 
   const leftCityCol = h('div', { class: 'stack' },
