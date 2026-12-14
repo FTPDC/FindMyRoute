@@ -23,6 +23,7 @@ function svgIcon(paths, size = 16, extraClass = '') {
 
 const homeIcon = () => svgIcon(['M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M9 22V12h6v10'], 20);
 const phoneIcon = () => svgIcon(['M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z'], 15, 'tm-meta-icon');
+const pinIcon = () => svgIcon(['M12 21s-6-5.35-6-10a6 6 0 0 1 12 0c0 4.65-6 10-6 10z', 'M12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'], 15, 'tm-meta-icon');
 
 export function renderPickupView(data) {
   if (!data.length) return h('div', { class: 'muted', style: 'padding: 20px;' }, 'Немає даних');
@@ -45,7 +46,7 @@ export function renderPickupView(data) {
                 badge(first.dos_subcategory, 'purple')
               ),
               h('div', { class: 'tm-subtitle' },
-                first.address ? h('span', { class: 'tm-meta-item' }, '📍 ', makeCopyable(first.address)) : null
+                first.address ? h('span', { class: 'tm-meta-item' }, pinIcon(), makeCopyable(first.address)) : null
               )
             )
           ),
