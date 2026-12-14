@@ -7,12 +7,10 @@ export async function loadAll() {
     supabase.from('routes').select('id,route_number,origin,route_description,is_active').order('route_number'),
     supabase.from('route_schedules').select('id,route_id,warehouse,subcategory,closing_day,closing_time,loading_day,delivery_day').order('id'),
     supabase.from('route_cities').select('id,route_id,city_name').order('city_name'),
-    
-    supabase.from('warehouses').select('id,name,is_active').order('name'),
+    supabase.from('subcategories').select('id,name,is_active,cutoff_time').order('name'),
+      supabase.from('warehouses').select('id,name,is_active').order('name'),
     supabase.from('subcategories').select('id,name,is_active').order('name'),
     supabase.from('cities_directory').select('id,name,lat,lng').order('name'),
-
-    // Нові таблиці таймингів
     supabase.from('timings_np').select('*').order('warehouse'),
     supabase.from('timings_pickup').select('*').order('warehouse'),
     supabase.from('timings_store').select('*').order('route_name'),
