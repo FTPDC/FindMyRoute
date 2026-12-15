@@ -3,10 +3,33 @@ import { state } from '../state.js';
 import { closingCountdown } from '../lib/time.js';
 import { mountRouteMap, unmountMaps } from './routeMap.js';
 
-const expanded = new Set();
+const expanded = new Set();        // розгорнуті карти маршрутів
+const descExpanded = new Set();    // розгорнуті повні описи + списки зупинок
 let showAll = false, lastRoutes = null;
+
 const uniq = (a) => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y, 'uk'));
 const thead = (...c) => h('thead', {}, h('tr', {}, c.map((t) => h('th', {}, t))));
+
+// Локальна SVG-іконка піна (без глобального рефакторингу таймингів)
+function pinSvg(size = 13) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.style.flexShrink = '0';
+
+  ['M12 21s-6-5.35-6-10a6 6 0 0 1 12 0c0 4.65-6 10-6 10z', 'M12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'].forEach((d) => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  });
+  return svg;
+}
 
 function highlight(text, q) {
   if (!q || q.length < 2) return text;
@@ -22,10 +45,10 @@ function highlight(text, q) {
 }
 
 function shortDesc(d = '') {
-  // ТУТ ЗМІНА: розділяємо по стрілці або комі
   const p = d.split(/\s*(?:→|->|>|,|\|)\s*/).filter(Boolean);
   return p.length <= 3 ? d : `${p[0]} → ${p[1]} … ${p.at(-1)}`;
 }
+
 export function countdownEl(day, time) {
   const c = closingCountdown(day, time);
   return h('span', { class: `cd ${c ? c.level : 'hidden'}`, 'data-day': day || '', 'data-time': time || '', title: c ? `Найближче закриття: ${c.title} (Київ)` : null },
@@ -38,24 +61,37 @@ function card(route, q, wh) {
   const cities = state.cities.filter((c) => c.route_id === route.id).map((c) => c.city_name).sort((a, b) => a.localeCompare(b, 'uk'));
   const hits = q ? cities.filter((c) => c.toLowerCase().includes(q)) : [];
   const open = expanded.has(route.id);
+  const isDescOpen = descExpanded.has(route.id);
 
-  const short = h('p', { class: 'desc' }, shortDesc(route.route_description));
-  const full = h('p', { class: 'desc hidden' }, highlight(route.route_description || '', q));
-  const list = h('div', { class: 'cities hidden' }, h('span', { class: 'muted' }, `Населені пункти (${cities.length}):`),
+  const short = h('p', { class: 'desc' + (isDescOpen ? ' hidden' : '') }, shortDesc(route.route_description));
+  const full = h('p', { class: 'desc' + (isDescOpen ? '' : ' hidden') }, highlight(route.route_description || '', q));
+  const list = h('div', { class: 'cities' + (isDescOpen ? '' : ' hidden') }, h('span', { class: 'muted' }, `Населені пункти (${cities.length}):`),
     cities.map((c) => h('span', { class: 'chip' + (q && c.toLowerCase().includes(q) ? ' hit' : '') }, c)));
-  const more = h('button', { class: 'link', type: 'button', onclick() {
-    const collapsed = full.classList.toggle('hidden');
-    short.classList.toggle('hidden', !collapsed); list.classList.toggle('hidden', collapsed);
-    more.textContent = collapsed ? 'Показати всі зупинки' : 'Згорнути';
-  } }, 'Показати всі зупинки');
+
+  const more = h('button', {
+    class: 'link',
+    type: 'button',
+    onclick() {
+      const collapsed = full.classList.toggle('hidden');
+      short.classList.toggle('hidden', !collapsed);
+      list.classList.toggle('hidden', collapsed);
+      more.textContent = collapsed ? 'Показати всі зупинки' : 'Згорнути';
+      if (collapsed) descExpanded.delete(route.id);
+      else descExpanded.add(route.id);
+    }
+  }, isDescOpen ? 'Згорнути' : 'Показати всі зупинки');
 
   const status = h('span', { class: 'muted' }), canvas = h('div', { class: 'map' });
   const panel = h('div', { class: 'map-panel' + (open ? '' : ' hidden') }, status, canvas);
   const mount = () => mountRouteMap(canvas, status, route, state.cities, q);
-  const btn = h('button', { class: 'btn sm', type: 'button', onclick() {
-    if (expanded.delete(route.id)) { panel.classList.add('hidden'); unmountMaps(route.id); btn.textContent = 'Карта маршруту'; }
-    else { expanded.add(route.id); panel.classList.remove('hidden'); btn.textContent = 'Сховати карту'; mount(); }
-  } }, open ? 'Сховати карту' : 'Карта маршруту');
+  const btn = h('button', {
+    class: 'btn sm',
+    type: 'button',
+    onclick() {
+      if (expanded.delete(route.id)) { panel.classList.add('hidden'); unmountMaps(route.id); btn.textContent = 'Карта маршруту'; }
+      else { expanded.add(route.id); panel.classList.remove('hidden'); btn.textContent = 'Сховати карту'; mount(); }
+    }
+  }, open ? 'Сховати карту' : 'Карта маршруту');
   if (open) requestAnimationFrame(mount);
 
   const rows = scheds.length ? scheds.map((s) => h('tr', {},
@@ -68,8 +104,9 @@ function card(route, q, wh) {
 
   return h('article', { class: 'card route' },
     h('header', {},
-      h('div', {}, h('div', { class: 'row' }, h('span', { class: 'badge brand' }, `Маршрут №${route.route_number}`),
-        h('span', { class: 'badge' }, `Звідки: ${route.origin}`), hits.map((c) => h('span', { class: 'badge ok' }, `📍 ${c}`))), short, full, more),
+      h('div', {}, h('div', { class: 'row wrap' }, h('span', { class: 'badge brand' }, `Маршрут №${route.route_number}`),
+        h('span', { class: 'badge' }, `Звідки: ${route.origin}`),
+        hits.map((c) => h('span', { class: 'badge ok', style: 'display:inline-flex; align-items:center; gap:4px;' }, pinSvg(), c))), short, full, more),
       btn),
     h('div', { class: 'table-wrap' }, h('table', {}, thead('Склад', 'Підкатегорія', 'Закриття замовлень', 'Завантаження', 'Доставка'), h('tbody', {}, rows))),
     panel, list);
@@ -97,7 +134,6 @@ function populate() {
 
 function setQuery(v) { $('#searchInput').value = v; renderSearch(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
-// НОВА ФУНКЦІЯ: Автокомпліт
 function updateAutocomplete(query) {
   const dropdown = $('#autocompleteDropdown');
   if (!query || query.length < 1) {
@@ -152,7 +188,7 @@ export function initSearch() {
   let t;
   $('#searchInput').addEventListener('input', (e) => { 
     const val = e.target.value.trim();
-    updateAutocomplete(val); // Виклик підказок
+    updateAutocomplete(val);
     
     clearTimeout(t); 
     t = setTimeout(renderSearch, 150); 
@@ -164,7 +200,6 @@ export function initSearch() {
     renderSearch(); 
   });
   
-  // Закриття підказок при кліку поза полем
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.search-wrapper')) {
       $('#autocompleteDropdown').classList.add('hidden');
@@ -178,4 +213,37 @@ export function initSearch() {
     $('#registry').classList.toggle('hidden', !showAll);
     $('#toggleAll').textContent = showAll ? 'Сховати реєстр' : 'Реєстр маршрутів';
   });
+
+  // Додаємо кнопки "Розгорнути всі" / "Згорнути всі" під блоком "Київ: час"
+  const clockEl = $('#clock');
+  if (clockEl && !$('#expandAllRoutes')) {
+    const badgeEl = clockEl.closest('.badge') || clockEl.parentElement;
+    const parent = badgeEl.parentElement;
+    badgeEl.remove();
+
+    const rightBox = h('div', { class: 'stack', style: 'gap: 6px; align-items: flex-end;' },
+      badgeEl,
+      h('div', { class: 'row', style: 'gap: 6px; flex-wrap: wrap; justify-content: flex-end;' },
+        h('button', {
+          id: 'expandAllRoutes',
+          class: 'btn sm',
+          type: 'button',
+          onclick: () => {
+            state.routes.forEach((r) => descExpanded.add(r.id));
+            renderSearch();
+          }
+        }, 'Розгорнути всі'),
+        h('button', {
+          id: 'collapseAllRoutes',
+          class: 'btn sm',
+          type: 'button',
+          onclick: () => {
+            descExpanded.clear();
+            renderSearch();
+          }
+        }, 'Згорнути всі')
+      )
+    );
+    parent.append(rightBox);
+  }
 }
