@@ -4,14 +4,32 @@ import { toast } from '../../ui.js';
 import * as api from '../../lib/api.js';
 
 const QUEUE_KEY = 'fmr_scan_queue_v1';
-const HIST_KEY = 'fmr_scan_history_v1';
+const HIST_PREFIX = 'fmr_scan_history_v1:';
+const MAX_HISTORY = 50;
+const VISIBLE_HISTORY = 3;
 
 let els = {};
 let audioCtx = null;
+let audioUnlocked = false;
 let processing = false;
 let retryTimer = null;
+let bannerTimer = null;
 
 const clean = (s) => String(s || '').replace(/[^A-Za-z0-9]/g, '');
+
+const SOUND_BASE = (import.meta.env?.BASE_URL || './').replace(/\/?$/, '/');
+const audioMap = {
+  ok: new Audio(`${SOUND_BASE}sounds/ok.mp3`),
+  dup: new Audio(`${SOUND_BASE}sounds/dup.mp3`),
+  err: new Audio(`${SOUND_BASE}sounds/error.mp3`)
+};
+Object.values(audioMap).forEach((a) => {
+  a.preload = 'auto';
+  a.volume = 1;
+});
+
+const userKey = () => String(state.user?.email || state.profile?.login || 'anon').toLowerCase();
+const histKey = () => `${HIST_PREFIX}${userKey()}`;
 
 const getQueue = () => {
   try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch { return []; }
@@ -19,9 +37,14 @@ const getQueue = () => {
 const setQueue = (q) => localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
 
 const getHistory = () => {
-  try { return JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); } catch { return []; }
+  try {
+    const raw = JSON.parse(localStorage.getItem(histKey()) || '[]');
+    return Array.isArray(raw) ? raw.slice(0, MAX_HISTORY) : [];
+  } catch { return []; }
 };
-const setHistory = (hst) => localStorage.setItem(HIST_KEY, JSON.stringify(hst.slice(0, 10)));
+const setHistory = (hst) => {
+  localStorage.setItem(histKey(), JSON.stringify(hst.slice(0, MAX_HISTORY)));
+};
 
 const fmtTime = (iso) => {
   try {
@@ -33,36 +56,119 @@ const fmtTime = (iso) => {
   } catch { return iso || ''; }
 };
 
+const fmtShortTime = (iso) => {
+  try {
+    return new Date(iso).toLocaleTimeString('uk-UA', {
+      timeZone: 'Europe/Kyiv',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+  } catch { return ''; }
+};
+
 function unlockAudio() {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
   } catch {}
+
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+
+  try {
+    const a = audioMap.ok;
+    if (a) {
+      a.muted = true;
+      const p = a.play();
+      if (p && p.then) {
+        p.then(() => { a.pause(); a.currentTime = 0; a.muted = false; })
+         .catch(() => { a.muted = false; });
+      } else {
+        a.pause(); a.currentTime = 0; a.muted = false;
+      }
+    }
+  } catch {}
 }
 
-function playTone(freq, duration = 0.12, delay = 0, type = 'sine', gainVal = 0.15) {
-  if (!audioCtx) return;
-  const t0 = audioCtx.currentTime + delay;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, t0);
-  gain.gain.setValueAtTime(gainVal, t0);
-  gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
-  osc.connect(gain).connect(audioCtx.destination);
-  osc.start(t0);
-  osc.stop(t0 + duration + 0.02);
+function webBeep(kind) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+
+    const compressor = audioCtx.createDynamicsCompressor();
+    compressor.connect(audioCtx.destination);
+
+    const playTone = (freq, duration, delay = 0, type = 'sine') => {
+      const t0 = audioCtx.currentTime + delay;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.9, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+      osc.connect(gain).connect(compressor);
+      osc.start(t0);
+      osc.stop(t0 + duration + 0.03);
+    };
+
+    if (kind === 'ok') {
+      playTone(1200, 0.16, 0);
+    } else if (kind === 'dup') {
+      playTone(520, 0.14, 0);
+      playTone(520, 0.14, 0.18);
+    } else {
+      playTone(320, 0.25, 0, 'sawtooth');
+      playTone(180, 0.35, 0.22, 'sawtooth');
+    }
+  } catch (e) {
+    console.warn('Audio fallback failed', e);
+  }
 }
 
-function beep(kind) {
-  if (kind === 'ok') playTone(880, 0.12);
-  else if (kind === 'dup') { playTone(440, 0.1, 0); playTone(440, 0.1, 0.15); }
-  else playTone(220, 0.35, 0, 'sawtooth', 0.2);
+function playSound(kind) {
+  const key = kind === 'err' ? 'err' : kind;
+  const a = audioMap[key];
+  if (a) {
+    try {
+      a.pause();
+      a.currentTime = 0;
+      a.volume = 1;
+      const p = a.play();
+      if (p && p.catch) {
+        p.catch(() => webBeep(kind));
+      }
+      return;
+    } catch {
+      // fallthrough
+    }
+  }
+  webBeep(kind);
+}
+
+function setBanner(text, type = 'info') {
+  if (!els.banner || !els.banner.isConnected) return;
+  els.banner.textContent = text || '';
+  els.banner.className = `scan-banner ${type}`;
+  clearTimeout(bannerTimer);
+  if (type === 'ok') {
+    bannerTimer = setTimeout(() => {
+      if (els.banner && els.banner.isConnected) {
+        els.banner.textContent = '';
+        els.banner.className = 'scan-banner';
+      }
+    }, 4000);
+  } else if (type === 'dup' || type === 'err') {
+    bannerTimer = setTimeout(() => {
+      if (els.banner && els.banner.isConnected) {
+        els.banner.textContent = '';
+        els.banner.className = 'scan-banner';
+      }
+    }, 6000);
+  }
 }
 
 function addHistory(item) {
   const hist = getHistory();
-  hist.unshift(item);
+  hist.unshift({ ...item, user: state.user?.email || '' });
   setHistory(hist);
   updateUI();
 }
@@ -74,7 +180,12 @@ function scheduleRetry() {
 
 async function processQueue() {
   if (processing) return;
-  if (!navigator.onLine) { updateUI(); scheduleRetry(); return; }
+  if (!navigator.onLine) {
+    updateUI();
+    setBanner('НЕМАЄ ІНТЕРНЕТУ — пари в черзі', 'dup');
+    scheduleRetry();
+    return;
+  }
 
   const initial = getQueue();
   if (!initial.length) { updateUI(); return; }
@@ -102,18 +213,22 @@ async function processQueue() {
           postal: res.postal_code,
           created_at: res.created_at
         });
-        beep('ok');
+        playSound('ok');
+        setBanner(`ЗБЕРЕЖЕНО: ${res.warehouse_barcode} / ${res.postal_code}`, 'ok');
         toast('Збережено', 'success');
       } else if (res?.duplicate) {
-        beep('dup');
+        playSound('dup');
+        setBanner(res.message || 'ДУБЛІКАТ', 'dup');
         toast(res.message || 'Дублікат', 'error');
       } else {
-        beep('err');
+        playSound('err');
+        setBanner(res?.message || 'ПОМИЛКА', 'err');
         toast(res?.message || 'Помилка', 'error');
       }
     } catch (e) {
       console.error(e);
-      beep('err');
+      playSound('err');
+      setBanner('ПОМИЛКА ЗВ’ЯЗКУ — повтор через 5с', 'err');
       scheduleRetry();
       break;
     }
@@ -125,31 +240,62 @@ async function processQueue() {
 
 function renderHistory() {
   if (!els.historyBox || !els.historyBox.isConnected) return;
-  const hist = getHistory();
 
-  if (!hist.length) {
+  const hist = getHistory();
+  const latest = hist.slice(0, VISIBLE_HISTORY);
+
+  if (!latest.length) {
     els.historyBox.replaceChildren(
-      h('div', { class: 'muted', style: 'padding: 8px;' }, 'Ще немає збережених пар')
+      h('div', { class: 'muted', style: 'padding: 6px 8px; font-size: 0.82rem;' }, 'Ще немає збережених пар')
     );
     return;
   }
 
   els.historyBox.replaceChildren(
-    h('div', { class: 'table-wrap' },
-      h('table', {},
-        h('thead', {}, h('tr', {},
-          h('th', {}, 'Час'),
-          h('th', {}, 'Складський ШК'),
-          h('th', {}, 'Поштовий ШК')
-        )),
-        h('tbody', {}, hist.map((x) => h('tr', {},
-          h('td', { class: 'muted' }, fmtTime(x.created_at || x.ts)),
-          h('td', { class: 'mono' }, x.warehouse),
-          h('td', { class: 'mono' }, x.postal)
-        )))
-      )
+    h('div', { class: 'scan-history-mini' },
+      latest.map((x) => h('div', { class: 'scan-hist-row' },
+        h('span', { class: 'muted' }, fmtShortTime(x.created_at || x.ts)),
+        h('span', { class: 'mono' }, x.warehouse),
+        h('span', { class: 'mono' }, x.postal)
+      ))
     )
   );
+}
+
+function openHistoryDialog() {
+  const hist = getHistory();
+
+  const dlg = h('dialog', { style: 'width: min(680px, 96vw); padding: 16px;' });
+  const closeBtn = h('button', { type: 'button', class: 'btn sm', onclick: () => dlg.close() }, 'Закрити');
+
+  const body = hist.length
+    ? h('div', { class: 'table-wrap', style: 'max-height: 65vh; overflow: auto;' },
+        h('table', {},
+          h('thead', {}, h('tr', {},
+            h('th', {}, 'Час'),
+            h('th', {}, 'Складський ШК'),
+            h('th', {}, 'Поштовий ШК')
+          )),
+          h('tbody', {}, hist.map((x) => h('tr', {},
+            h('td', { class: 'muted' }, fmtTime(x.created_at || x.ts)),
+            h('td', { class: 'mono' }, x.warehouse),
+            h('td', { class: 'mono' }, x.postal)
+          )))
+        )
+      )
+    : h('p', { class: 'muted' }, 'Історія порожня');
+
+  dlg.append(
+    h('div', { class: 'row between', style: 'margin-bottom: 10px;' },
+      h('h3', { style: 'margin:0;' }, `Історія сканів (${hist.length})`),
+      closeBtn
+    ),
+    body
+  );
+
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 function updateUI() {
@@ -200,14 +346,16 @@ function submitPair(wh, post) {
   const all = [...getQueue(), ...getHistory()];
 
   if (all.some((x) => x.warehouse === wh)) {
-    beep('dup');
+    playSound('dup');
+    setBanner('ДУБЛІКАТ: цей складський ШК вже відскановано', 'dup');
     toast('Цей складський ШК вже відскановано', 'error');
     clearFields();
     return;
   }
 
   if (all.some((x) => x.postal === post)) {
-    beep('dup');
+    playSound('dup');
+    setBanner('ДУБЛІКАТ: цей поштовий ШК вже відскановано', 'dup');
     toast('Цей поштовий ШК вже відскановано', 'error');
     clearFields();
     return;
@@ -224,8 +372,10 @@ function submitPair(wh, post) {
   setQueue([...getQueue(), item]);
   updateUI();
   clearFields();
+  setBanner('ВІДПРАВКА…', 'info');
   processQueue();
 }
+
 function handleEnter(from) {
   unlockAudio();
   const { wh, post } = normalizeFields();
@@ -234,7 +384,8 @@ function handleEnter(from) {
 
   if (wh && !post) {
     if (wh.length < 7 || wh.length > 9) {
-      beep('err');
+      playSound('err');
+      setBanner('ПОМИЛКА: складський ШК має бути 7–9 символів', 'err');
       toast('Складський ШК має бути 7–9 символів', 'error');
       els.whInput?.focus();
       return;
@@ -246,7 +397,8 @@ function handleEnter(from) {
 
   if (!wh && post) {
     if (post.length < 14 || post.length > 18) {
-      beep('err');
+      playSound('err');
+      setBanner('ПОМИЛКА: поштовий ШК має бути 14–18 символів', 'err');
       toast('Поштовий ШК має бути 14–18 символів', 'error');
       els.postInput?.focus();
       return;
@@ -257,14 +409,16 @@ function handleEnter(from) {
   }
 
   if (wh.length < 7 || wh.length > 9) {
-    beep('err');
+    playSound('err');
+    setBanner('ПОМИЛКА: складський ШК має бути 7–9 символів', 'err');
     toast('Складський ШК має бути 7–9 символів', 'error');
     els.whInput?.focus();
     return;
   }
 
   if (post.length < 14 || post.length > 18) {
-    beep('err');
+    playSound('err');
+    setBanner('ПОМИЛКА: поштовий ШК має бути 14–18 символів', 'err');
     toast('Поштовий ШК має бути 14–18 символів', 'error');
     els.postInput?.focus();
     return;
@@ -275,14 +429,20 @@ function handleEnter(from) {
 
 async function loadRecentFromServer() {
   if (!state.user || !(state.isAdmin || state.isStorekeeper)) return;
+  if (getHistory().length > 0) return;
 
   try {
-    const rows = await api.searchParcelScans('', 10);
-    const mapped = rows.map((r) => ({
-      warehouse: r.warehouse_barcode,
-      postal: r.postal_code,
-      created_at: r.created_at
-    }));
+    const rows = await api.searchParcelScans('', 50);
+    const myEmail = String(state.user.email || '').toLowerCase();
+
+    const mapped = rows
+      .filter((r) => !r.created_by || String(r.created_by).toLowerCase() === myEmail)
+      .slice(0, MAX_HISTORY)
+      .map((r) => ({
+        warehouse: r.warehouse_barcode,
+        postal: r.postal_code,
+        created_at: r.created_at
+      }));
 
     if (mapped.length) {
       setHistory(mapped);
@@ -314,7 +474,12 @@ export function renderScannerView() {
     placeholder: 'Складський ШК (7–9)',
     autocomplete: 'off',
     inputmode: 'text',
-    oninput: (e) => { e.target.value = clean(e.target.value); },
+    oninput: (e) => {
+      e.target.value = clean(e.target.value);
+      if (els.banner && (els.banner.className.includes('err') || els.banner.className.includes('dup'))) {
+        setBanner('', 'info');
+      }
+    },
     onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); handleEnter('wh'); } }
   });
 
@@ -324,7 +489,12 @@ export function renderScannerView() {
     placeholder: 'Поштовий ШК (14–18)',
     autocomplete: 'off',
     inputmode: 'text',
-    oninput: (e) => { e.target.value = clean(e.target.value); },
+    oninput: (e) => {
+      e.target.value = clean(e.target.value);
+      if (els.banner && (els.banner.className.includes('err') || els.banner.className.includes('dup'))) {
+        setBanner('', 'info');
+      }
+    },
     onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); handleEnter('post'); } }
   });
 
@@ -340,9 +510,11 @@ export function renderScannerView() {
     els.adminWhSelect = adminWhSelect;
   }
 
+  const banner = h('div', { class: 'scan-banner', 'aria-live': 'polite' });
   const statusBox = h('div', { class: 'row wrap', style: 'gap: 6px;' });
-  const historyBox = h('div', { style: 'margin-top: 8px;' });
+  const historyBox = h('div', {});
 
+  els.banner = banner;
   els.statusBox = statusBox;
   els.historyBox = historyBox;
 
@@ -358,35 +530,45 @@ export function renderScannerView() {
     onclick: () => { unlockAudio(); processQueue(); }
   }, 'Синхронізувати чергу');
 
+  const historyBtn = h('button', {
+    class: 'btn sm',
+    type: 'button',
+    onclick: () => openHistoryDialog()
+  }, `Історія (${getHistory().length})`);
+
   const logoutBtn = h('button', {
     class: 'btn sm',
     type: 'button',
     onclick: () => api.signOut()
   }, 'Вийти');
 
-  const content = h('div', { class: 'stack' },
-    h('div', { class: 'card stack' },
-      h('div', { class: 'row between wrap', style: 'gap: 10px;' },
-        h('div', {},
+  const content = h('div', { class: 'scan-shell stack' },
+    h('div', { class: 'card stack scan-card' },
+      h('div', { class: 'row between wrap', style: 'gap: 8px;' },
+        h('div', { class: 'scan-title-block' },
           h('h2', {}, 'Сканування посилок'),
           h('p', { class: 'muted' }, profileWh
             ? `Склад: ${profileWh.display_name || profileWh.name}`
             : 'Скануйте складський і поштовий ШК у будь-якому порядку.')
         ),
-        h('div', { class: 'row wrap', style: 'gap: 6px;' }, syncBtn, logoutBtn)
+        h('div', { class: 'row wrap', style: 'gap: 6px;' }, syncBtn, historyBtn, logoutBtn)
       ),
       statusBox,
       adminWhSelect
         ? h('label', { class: 'field' }, h('span', {}, 'Склад для сканів (адмін)'), adminWhSelect)
         : null,
+      banner,
       h('div', { class: 'scan-grid' },
         h('label', { class: 'field' }, h('span', {}, 'Складський ШК (7–9 символів)'), whInput),
         h('label', { class: 'field' }, h('span', {}, 'Поштовий ШК (14–18 символів)'), postInput)
       ),
       submitBtn
     ),
-    h('div', { class: 'card stack' },
-      h('h3', {}, 'Останні 10 пар'),
+    h('div', { class: 'card stack scan-card' },
+      h('div', { class: 'row between', style: 'align-items: center;' },
+        h('h3', { style: 'margin: 0; font-size: 0.95rem;' }, 'Останні 3 пари'),
+        h('button', { class: 'btn sm', type: 'button', onclick: openHistoryDialog }, `Всі 50 (${getHistory().length})`)
+      ),
       historyBox
     )
   );
