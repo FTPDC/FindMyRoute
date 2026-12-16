@@ -14,3 +14,4 @@ export const state = {
   isStorekeeper: false,
   profile: null
 };
+  
