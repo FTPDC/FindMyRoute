@@ -197,10 +197,18 @@ function normalizeFields() {
 }
 
 function submitPair(wh, post) {
-  const dupLocal = [...getQueue(), ...getHistory()].some((x) => x.postal === post);
-  if (dupLocal) {
+  const all = [...getQueue(), ...getHistory()];
+
+  if (all.some((x) => x.warehouse === wh)) {
     beep('dup');
-    toast('Дублікат (вже є в черзі або історії)', 'error');
+    toast('Цей складський ШК вже відскановано', 'error');
+    clearFields();
+    return;
+  }
+
+  if (all.some((x) => x.postal === post)) {
+    beep('dup');
+    toast('Цей поштовий ШК вже відскановано', 'error');
     clearFields();
     return;
   }
@@ -218,7 +226,6 @@ function submitPair(wh, post) {
   clearFields();
   processQueue();
 }
-
 function handleEnter(from) {
   unlockAudio();
   const { wh, post } = normalizeFields();
