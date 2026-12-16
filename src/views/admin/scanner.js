@@ -16,6 +16,8 @@ let retryTimer = null;
 let bannerTimer = null;
 
 const clean = (s) => String(s || '').replace(/[^A-Za-z0-9]/g, '');
+const SERVICE_WH_RE = /^KLIENT\d*$/i;
+const isServiceWh = (v) => SERVICE_WH_RE.test(String(v || '').trim());
 
 const SOUND_BASE = (import.meta.env?.BASE_URL || './').replace(/\/?$/, '/');
 const audioMap = {
@@ -325,6 +327,8 @@ function normalizeFields() {
   let wh = clean(els.whInput?.value);
   let post = clean(els.postInput?.value);
 
+  if (isServiceWh(wh)) wh = wh.toUpperCase();
+
   if (wh.length >= 14 && wh.length <= 18 && !post) {
     post = wh;
     wh = '';
@@ -345,7 +349,8 @@ function normalizeFields() {
 function submitPair(wh, post) {
   const all = [...getQueue(), ...getHistory()];
 
-  if (all.some((x) => x.warehouse === wh)) {
+  // Дублікат складського ШК — тільки якщо це НЕ службовий код
+  if (!isServiceWh(wh) && all.some((x) => x.warehouse === wh)) {
     playSound('dup');
     setBanner('ДУБЛІКАТ: цей складський ШК вже відскановано', 'dup');
     toast('Цей складський ШК вже відскановано', 'error');
@@ -353,6 +358,7 @@ function submitPair(wh, post) {
     return;
   }
 
+  // Поштовий ШК — завжди унікальний
   if (all.some((x) => x.postal === post)) {
     playSound('dup');
     setBanner('ДУБЛІКАТ: цей поштовий ШК вже відскановано', 'dup');
