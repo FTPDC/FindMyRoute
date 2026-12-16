@@ -385,3 +385,18 @@ dialog.wide{width:min(1100px,96vw);height:88vh}dialog.wide[open]{display:flex;fl
   font-weight: 600;
   color: #0f172a;
 }
+.scan-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.scan-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.1rem;
+  padding: 14px 16px;
+  border-radius: 12px;
+  letter-spacing: 0.02em;
+}
+@media (max-width: 720px) {
+  .scan-grid { grid-template-columns: 1fr; }
+}
