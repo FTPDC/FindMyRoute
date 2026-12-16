@@ -1,5 +1,4 @@
 import { h } from '../../lib/dom.js';
-import { state } from '../../state.js';
 import { toast } from '../../ui.js';
 import * as api from '../../lib/api.js';
 
@@ -64,26 +63,35 @@ export function renderScansAdmin() {
     h('table', {},
       h('thead', {}, h('tr', {},
         h('th', {}, 'Час (Київ)'),
+        h('th', {}, 'Склад'),
         h('th', {}, 'Складський ШК'),
-        h('th', {}, 'Поштовий ШК')
+        h('th', {}, 'Поштовий ШК'),
+        h('th', {}, 'Користувач')
       )),
       tbody
     )
   );
 
+  function userLabel(r) {
+    return r.user_full_name || r.user_login || r.created_by || '—';
+  }
+
   function drawRows() {
     if (!st.rows.length) {
-      tbody.replaceChildren(h('tr', {}, h('td', { colspan: 3, class: 'muted' }, 'Нічого не знайдено')));
+      tbody.replaceChildren(h('tr', {}, h('td', { colspan: 5, class: 'muted' }, 'Нічого не знайдено')));
       return;
     }
+
     const qRaw = st.query;
     const qClean = clean(st.query);
     const qs = [qRaw, qClean].filter((x, i, a) => x && a.indexOf(x) === i);
 
     tbody.replaceChildren(st.rows.map((r) => h('tr', {},
       h('td', { class: 'muted' }, fmtTime(r.created_at)),
+      h('td', {}, r.warehouse_name || '—'),
       h('td', { class: 'mono' }, highlight(r.warehouse_barcode, qs)),
-      h('td', { class: 'mono' }, highlight(r.postal_code, qs))
+      h('td', { class: 'mono' }, highlight(r.postal_code, qs)),
+      h('td', {}, userLabel(r))
     )));
   }
 
@@ -105,25 +113,13 @@ export function renderScansAdmin() {
 
   const searchBtn = h('button', { class: 'btn primary sm', type: 'button', onclick: () => doSearch(input.value.trim()) }, 'Шукати');
   const recentBtn = h('button', { class: 'btn sm', type: 'button', onclick: () => { input.value = ''; st.query = ''; doSearch(''); } }, 'Останні 50');
-  const diagBtn = h('button', {
-    class: 'btn sm',
-    type: 'button',
-    onclick: async () => {
-      try {
-        await api.searchParcelScans('', 1);
-        toast('Зв’язок з БД OK', 'success');
-      } catch (e) {
-        toast('Помилка зв’язку з БД', 'error');
-      }
-    }
-  }, 'Діагностика');
 
   setTimeout(() => doSearch(''), 0);
 
   return h('div', { class: 'card stack' },
     h('div', { class: 'row between wrap', style: 'gap: 8px;' },
-      h('h3', {}, 'Сканування ШК — пошук'),
-      h('div', { class: 'row wrap', style: 'gap: 6px;' }, searchBtn, recentBtn, diagBtn)
+      h('h3', {}, 'Пошук сканів ШК'),
+      h('div', { class: 'row wrap', style: 'gap: 6px;' }, searchBtn, recentBtn)
     ),
     input,
     summary,
