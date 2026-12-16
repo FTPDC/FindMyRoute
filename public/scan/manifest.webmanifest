@@ -1,0 +1,20 @@
+{
+  "name": "FindMyRoute — Сканування ШК",
+  "short_name": "FMR Скан",
+  "description": "Сканування ШК та пошук посилок",
+  "lang": "uk",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#4f46e5",
+  "background_color": "#0a0e1a",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
