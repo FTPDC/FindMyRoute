@@ -56,7 +56,7 @@ export function renderAdmin() {
 
     const active = tabs.find((t) => t.id === storekeeperTab) || tabs[0];
 
-    const header = h('div', { class: 'card row between', style: 'flex-wrap: wrap; gap: 12px;' },
+    const header = h('div', { class: 'card row between admin-bar', style: 'flex-wrap: wrap; gap: 12px;' },
       h('div', {},
         h('b', {}, state.user.email),
         h('div', { class: 'muted' }, 'Комірник')
@@ -81,7 +81,7 @@ export function renderAdmin() {
     onclick: () => { currentTab = tab.id; renderAdmin(); }
   }, tab.label));
 
-  const header = h('div', { class: 'card row between', style: 'flex-wrap: wrap; gap: 12px;' },
+ const header = h('div', { class: 'card row between admin-bar', style: 'flex-wrap: wrap; gap: 12px;' },
     h('div', {}, h('b', {}, state.user.email), h('div', { class: 'muted' }, 'Адміністратор')),
     h('div', { class: 'row', style: 'flex-wrap: wrap; gap: 6px;' },
       ...navButtons,
