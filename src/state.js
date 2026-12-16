@@ -10,7 +10,7 @@ export const state = {
   timings_store: [],
   timings_dropshipping: [],
   user: null, 
-  isAdmin: false 
+  isAdmin: false, 
   isStorekeeper: false,
   profile: null
 };
