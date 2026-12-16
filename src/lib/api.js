@@ -43,6 +43,38 @@ export async function loadAll() {
     timings_dropshipping: must(timingsDropshipping)
   };
 }
+export const checkStorekeeper = async () => must(await supabase.rpc('is_storekeeper')) === true;
+
+export const getMyProfile = async () => {
+  const { data, error } = await supabase.rpc('get_my_profile');
+  if (error) throw error;
+  return data || null;
+};
+
+export const resolveLogin = async (loginOrEmail) => {
+  const { data, error } = await supabase.rpc('resolve_login', { p_login: String(loginOrEmail || '') });
+  if (error) throw error;
+  return data || null;
+};
+
+export const saveParcelScan = async (warehouseBarcode, postalCode, warehouseId = null) => {
+  const { data, error } = await supabase.rpc('save_parcel_scan', {
+    p_warehouse_barcode: warehouseBarcode,
+    p_postal_code: postalCode,
+    p_warehouse_id: warehouseId
+  });
+  if (error) throw error;
+  return data;
+};
+
+export const searchParcelScans = async (query = '', limit = 200) => {
+  const { data, error } = await supabase.rpc('search_parcel_scans', {
+    p_query: query,
+    p_limit: limit
+  });
+  if (error) throw error;
+  return data || [];
+};
 
 export const getUser = async () => (await supabase.auth.getSession()).data.session?.user ?? null;
 export const onAuth = (cb) => supabase.auth.onAuthStateChange((_e, s) => cb(s?.user ?? null));
