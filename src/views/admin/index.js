@@ -12,8 +12,8 @@ import {
   renderTimingsDropshipping 
 } from './timings.js';
 
-import { renderScannerView } from './scanner.js';
-import { renderScansAdmin } from './scans.js';
+import { renderScannerView } from '../../shared/scanner.js';
+import { renderScansAdmin } from '../../shared/scans.js';
 
 let currentTab = 'routes';
 let storekeeperTab = 'scanner';
