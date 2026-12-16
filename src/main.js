@@ -2,15 +2,40 @@ import '@fontsource-variable/inter';
 import './styles.css';
 import { $ } from './lib/dom.js';
 import { state } from './state.js';
-import { loadAll, getUser, onAuth, checkAdmin } from './lib/api.js';
+import { loadAll, getUser, onAuth, checkAdmin, checkStorekeeper, getMyProfile } from './lib/api.js';
 import { kyivNow } from './lib/time.js';
 import { toast } from './ui.js';
 import { initSearch, renderSearch, refreshCountdowns } from './views/search.js';
+import { renderPublicTimings } from './views/timingsPublic.js';
 import { initAdmin, renderAdmin } from './views/admin/index.js';
 import { unmountMaps } from './views/routeMap.js';
-import { renderPublicTimings } from './views/timingsPublic.js';
 
-const badge = (text, cls = '') => { const b = $('#dbBadge'); b.className = `badge ${cls}`; b.textContent = text; };
+const badge = (text, cls = '') => {
+  const b = $('#dbBadge');
+  b.className = `badge ${cls}`;
+  b.textContent = text;
+};
+
+let activeTab = 'public';
+
+async function applyUser(user) {
+  state.user = user || null;
+
+  if (state.user) {
+    const [adm, sk, prof] = await Promise.all([
+      checkAdmin().catch(() => false),
+      checkStorekeeper().catch(() => false),
+      getMyProfile().catch(() => null)
+    ]);
+    state.isAdmin = adm;
+    state.isStorekeeper = sk;
+    state.profile = prof;
+  } else {
+    state.isAdmin = false;
+    state.isStorekeeper = false;
+    state.profile = null;
+  }
+}
 
 async function reload() {
   badge('Оновлення…');
@@ -18,38 +43,60 @@ async function reload() {
     Object.assign(state, await loadAll());
     badge(`${state.routes.length} маршр. · ${new Set(state.cities.map((c) => c.city_name)).size} міст`, 'ok');
   } catch (e) {
-    console.error(e); badge('Помилка БД', 'bad'); toast('Не вдалося завантажити дані', 'error');
+    console.error(e);
+    badge('Помилка БД', 'bad');
+    toast('Не вдалося завантажити дані', 'error');
   }
-  renderSearch(); renderAdmin();
+
+  renderSearch();
+  renderAdmin();
+
+  if (activeTab === 'timings') renderPublicTimings();
 }
 
 function setTab(tab) {
-  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  activeTab = tab;
+
+  document.querySelectorAll('[data-tab]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === tab);
+  });
+
   $('#publicView').classList.toggle('hidden', tab !== 'public');
+  $('#timingsView')?.classList.toggle('hidden', tab !== 'timings');
   $('#adminView').classList.toggle('hidden', tab !== 'admin');
-  $('#timingsView').classList.toggle('hidden', tab !== 'timings');
-     if (tab === 'public') {
-        renderSearch();
-      } else if (tab === 'timings') {
-        renderPublicTimings(); // ДОДАНО
-      } else {
-        unmountMaps();
-      }
+
+  if (tab === 'public') renderSearch();
+  else if (tab === 'timings') renderPublicTimings();
+  else if (tab === 'admin') renderAdmin();
+
+  if (tab !== 'public') unmountMaps();
 }
 
-document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+document.querySelectorAll('[data-tab]').forEach((b) => {
+  b.addEventListener('click', () => setTab(b.dataset.tab));
+});
+
 $('#coverageBtn').addEventListener('click', () => $('#coverageDlg').showModal());
 $('#coverageClose').addEventListener('click', () => $('#coverageDlg').close());
 
 initSearch();
 initAdmin(reload);
-const tick = () => { $('#clock').textContent = kyivNow().clock; refreshCountdowns(); };
-tick(); setInterval(tick, 30000);
 
-// Не робимо await supabase-запитів прямо в колбеку onAuthStateChange (може заблокувати SDK). 
+const tick = () => {
+  $('#clock').textContent = kyivNow().clock;
+  refreshCountdowns();
+};
+tick();
+setInterval(tick, 30000);
+
 onAuth((user) => setTimeout(async () => {
-  state.user = user;
-  state.isAdmin = user ? await checkAdmin().catch(() => false) : false;
-  if (state.routes.length) await reload(); else renderAdmin();
+  await applyUser(user);
+  if (state.routes.length) await reload();
+  else renderAdmin();
 }, 0));
-getUser().then((u) => { state.user = u; }).finally(reload);
+
+getUser()
+  .then((u) => applyUser(u))
+  .finally(async () => {
+    await reload();
+  });
