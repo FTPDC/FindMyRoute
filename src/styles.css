@@ -400,3 +400,128 @@ dialog.wide{width:min(1100px,96vw);height:88vh}dialog.wide[open]{display:flex;fl
 @media (max-width: 720px) {
   .scan-grid { grid-template-columns: 1fr; }
 }
+/* --- Сканер: компактний/повноекранний режим для ТСД --- */
+.scan-shell {
+  display: grid;
+  gap: 12px;
+}
+
+.scan-banner {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  transition: background 0.2s, color 0.2s;
+}
+.scan-banner.ok {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.scan-banner.dup {
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.scan-banner.err {
+  background: color-mix(in srgb, var(--bad) 16%, transparent);
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.scan-history-mini {
+  display: grid;
+  gap: 4px;
+}
+.scan-hist-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 1.4fr;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 0.82rem;
+}
+
+@media (max-width: 900px), (max-height: 560px) {
+  /* Ховаємо глобальну шапку сайту, щоб звільнити екран ТСД */
+  header.topbar {
+    display: none !important;
+  }
+
+  main.container {
+    padding: 4px 8px 10px !important;
+    max-width: 100% !important;
+  }
+
+  #adminView .stack,
+  .scan-shell {
+    gap: 6px !important;
+  }
+
+  .admin-bar {
+    padding: 6px 10px !important;
+    gap: 6px !important;
+    border-radius: 10px !important;
+  }
+  .admin-bar .muted {
+    display: none !important;
+  }
+  .admin-bar b {
+    font-size: 0.8rem !important;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: inline-block;
+  }
+  .admin-bar .btn {
+    padding: 6px 10px !important;
+    font-size: 0.78rem !important;
+  }
+
+  .scan-shell .scan-card {
+    padding: 10px !important;
+    gap: 8px !important;
+    border-radius: 12px !important;
+  }
+
+  .scan-title-block {
+    display: none !important; /* ховаємо великий заголовок на ТСД */
+  }
+
+  .scan-grid {
+    grid-template-columns: 1fr !important;
+    gap: 6px !important;
+  }
+
+  .scan-input {
+    padding: 10px 12px !important;
+    font-size: 1.1rem !important;
+  }
+
+  .scan-banner {
+    min-height: 34px;
+    font-size: 0.92rem;
+    padding: 6px 10px;
+  }
+
+  .scan-shell .btn.primary.block {
+    padding: 10px 14px !important;
+    font-size: 0.95rem !important;
+  }
+
+  .scan-hist-row {
+    grid-template-columns: 56px 1fr 1.2fr;
+    padding: 4px 6px;
+    font-size: 0.78rem;
+  }
+}
