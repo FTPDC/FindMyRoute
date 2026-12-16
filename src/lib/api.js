@@ -81,7 +81,14 @@ export const onAuth = (cb) => supabase.auth.onAuthStateChange((_e, s) => cb(s?.u
 export const signIn = async (email, password) => must(await supabase.auth.signInWithPassword({ email, password }));
 export const signOut = () => supabase.auth.signOut();
 export const checkAdmin = async () => must(await supabase.rpc('is_admin')) === true;
-
+export const loadWarehouses = async () => {
+  const { data, error } = await supabase
+    .from('warehouses')
+    .select('id,name,display_name,is_active')
+    .order('name');
+  if (error) throw error;
+  return data || [];
+};
 export const insertRow = async (t, row) => must(await supabase.from(t).insert(row).select().single());
 export const insertMany = async (t, rows) => must(await supabase.from(t).insert(rows));
 export const updateRow = async (t, id, patch) => must(await supabase.from(t).update(patch).eq('id', id));
