@@ -11,4 +11,6 @@ export const state = {
   timings_dropshipping: [],
   user: null, 
   isAdmin: false 
+  isStorekeeper: false,
+  profile: null
 };
