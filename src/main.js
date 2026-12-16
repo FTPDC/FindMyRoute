@@ -57,6 +57,10 @@ async function reload() {
 function setTab(tab) {
   activeTab = tab;
 
+  if (tab !== 'admin') {
+    document.body.classList.remove('scanner-active');
+  }
+
   document.querySelectorAll('[data-tab]').forEach((b) => {
     b.classList.toggle('active', b.dataset.tab === tab);
   });
