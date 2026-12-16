@@ -1,4 +1,4 @@
-import { h } from '../../lib/dom.js';
+import { h, $ } from '../../lib/dom.js';
 import { state } from '../../state.js';
 import { toast } from '../../ui.js';
 import * as api from '../../lib/api.js';
