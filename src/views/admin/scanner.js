@@ -542,6 +542,40 @@ export function renderScannerView() {
     onclick: () => api.signOut()
   }, 'Вийти');
 
+  const menuBtn = h('button', {
+    class: 'btn sm',
+    type: 'button',
+    onclick: () => {
+      document.body.classList.remove('scanner-active');
+      document.querySelector('[data-tab="public"]')?.click();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, '← Меню');
+
+  // Для комірника: перемикання на вкладку Пошук ШК
+  const searchBtn = (!state.isAdmin && state.isStorekeeper)
+    ? h('button', {
+        class: 'btn sm',
+        type: 'button',
+        onclick: () => {
+          document.body.classList.remove('scanner-active');
+          window.dispatchEvent(new CustomEvent('fmr:storekeeper-tab', { detail: 'scans' }));
+        }
+      }, 'Пошук ШК')
+    : null;
+
+  // Для адміна: вихід із повноекранного сканера назад в адмінку
+  const backAdminBtn = state.isAdmin
+    ? h('button', {
+        class: 'btn sm',
+        type: 'button',
+        onclick: () => {
+          document.body.classList.remove('scanner-active');
+          window.dispatchEvent(new CustomEvent('fmr:exit-scanner-admin'));
+        }
+      }, '← Адмінка')
+    : null;
+
   const content = h('div', { class: 'scan-shell stack' },
     h('div', { class: 'card stack scan-card' },
       h('div', { class: 'row between wrap', style: 'gap: 8px;' },
@@ -551,7 +585,14 @@ export function renderScannerView() {
             ? `Склад: ${profileWh.display_name || profileWh.name}`
             : 'Скануйте складський і поштовий ШК у будь-якому порядку.')
         ),
-        h('div', { class: 'row wrap', style: 'gap: 6px;' }, syncBtn, historyBtn, logoutBtn)
+        h('div', { class: 'row wrap', style: 'gap: 6px;' },
+          menuBtn,
+          backAdminBtn,
+          searchBtn,
+          syncBtn,
+          historyBtn,
+          logoutBtn
+        )
       ),
       statusBox,
       adminWhSelect
