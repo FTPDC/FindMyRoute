@@ -1,7 +1,7 @@
-import { h } from '../../lib/dom.js';
-import { state } from '../../state.js';
-import { toast } from '../../ui.js';
-import * as api from '../../lib/api.js';
+import { h } from '../lib/dom.js';
+import { state } from '../state.js';
+import { toast } from '../ui.js';
+import * as api from '../lib/api.js';
 
 const QUEUE_KEY = 'fmr_scan_queue_v1';
 const HIST_PREFIX = 'fmr_scan_history_v1:';
@@ -542,46 +542,6 @@ export function renderScannerView() {
     onclick: () => openHistoryDialog()
   }, `Історія (${getHistory().length})`);
 
-  const logoutBtn = h('button', {
-    class: 'btn sm',
-    type: 'button',
-    onclick: () => api.signOut()
-  }, 'Вийти');
-
-  const menuBtn = h('button', {
-    class: 'btn sm',
-    type: 'button',
-    onclick: () => {
-      document.body.classList.remove('scanner-active');
-      document.querySelector('[data-tab="public"]')?.click();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  }, '← Меню');
-
-  // Для комірника: перемикання на вкладку Пошук ШК
-  const searchBtn = (!state.isAdmin && state.isStorekeeper)
-    ? h('button', {
-        class: 'btn sm',
-        type: 'button',
-        onclick: () => {
-          document.body.classList.remove('scanner-active');
-          window.dispatchEvent(new CustomEvent('fmr:storekeeper-tab', { detail: 'scans' }));
-        }
-      }, 'Пошук ШК')
-    : null;
-
-  // Для адміна: вихід із повноекранного сканера назад в адмінку
-  const backAdminBtn = state.isAdmin
-    ? h('button', {
-        class: 'btn sm',
-        type: 'button',
-        onclick: () => {
-          document.body.classList.remove('scanner-active');
-          window.dispatchEvent(new CustomEvent('fmr:exit-scanner-admin'));
-        }
-      }, '← Адмінка')
-    : null;
-
   const content = h('div', { class: 'scan-shell stack' },
     h('div', { class: 'card stack scan-card' },
       h('div', { class: 'row between wrap', style: 'gap: 8px;' },
@@ -592,12 +552,8 @@ export function renderScannerView() {
             : 'Скануйте складський і поштовий ШК у будь-якому порядку.')
         ),
         h('div', { class: 'row wrap', style: 'gap: 6px;' },
-          menuBtn,
-          backAdminBtn,
-          searchBtn,
           syncBtn,
-          historyBtn,
-          logoutBtn
+          historyBtn
         )
       ),
       statusBox,
