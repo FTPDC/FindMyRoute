@@ -824,8 +824,7 @@ dialog iframe { flex: 1; border: 0; border-radius: 12px; }
   .admin-bar .btn { padding: 6px 10px !important; font-size: 0.78rem !important; }
 
   /* ---- ПОВНОЕКРАННИЙ РЕЖИМ СКАНЕРА ---- */
-  body.scanner-active header.topbar,
-  body.scanner-active .admin-bar { display: none !important; }
+body.scanner-active header.topbar { display: none !important; }
 
   body.scanner-active main.container {
     padding: 4px 8px 10px !important;
