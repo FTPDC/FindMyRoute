@@ -1,6 +1,7 @@
-import { h } from '../../lib/dom.js';
-import { toast } from '../../ui.js';
-import * as api from '../../lib/api.js';
+import { h } from '../lib/dom.js';
+import { state } from '../state.js';
+import { toast } from '../ui.js';
+import * as api from '../lib/api.js';
 
 const clean = (s) => String(s || '').replace(/[^A-Za-z0-9]/g, '');
 
