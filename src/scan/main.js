@@ -68,7 +68,7 @@ function render() {
     style: 'flex-wrap: wrap; gap: 12px;'
   },
     h('div', {},
-      h('b', {}, state.user.email),
+      h('b', {}, String(state.user.email || '').split('@')[0]),
       h('div', { class: 'muted' }, state.isAdmin ? 'Адміністратор' : 'Комірник')
     ),
     h('div', { class: 'row wrap', style: 'gap: 6px;' },
