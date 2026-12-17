@@ -5,7 +5,48 @@ import * as api from '../../lib/api.js';
 import { reverseGeocode } from '../../lib/geo.js';
 import { L, baseLayer } from '../routeMap.js';
 import { run } from './shared.js';
- 
+
+function pinSvg(size = 14) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.style.color = '#64748b';
+  svg.style.flexShrink = '0';
+
+  ['M12 21s-6-5.35-6-10a6 6 0 0 1 12 0c0 4.65-6 10-6 10z', 'M12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'].forEach((d) => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  });
+  return svg;
+}
+
+function crossSvg(size = 13) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.style.color = '#e11d48';
+  svg.style.flexShrink = '0';
+
+  ['M6 6l12 12', 'M18 6L6 18'].forEach((d) => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  });
+  return svg;
+} 
+
 let dictPicker = null, editingCityId = null;
 
 export function renderDictionaries() {
@@ -151,16 +192,51 @@ export function renderDictionaries() {
 
   const cityFilter = h('input', { type: 'search', placeholder: 'Пошук міста…', name: 'city_search', oninput: () => drawCitiesList() });
   const citiesListBox = h('div', { class: 'list', style: 'max-height: 260px; overflow: auto;' });
+ const coordsFilter = h('select', {
+    onchange: () => drawCitiesList()
+  },
+    h('option', { value: 'all' }, 'Усі населені пункти'),
+    h('option', { value: 'with' }, 'Тільки з координатами'),
+    h('option', { value: 'without' }, 'Тільки без координат')
+  );
 
-  const drawCitiesList = () => {
+   const drawCitiesList = () => {
     const q = (cityFilter.value || '').trim().toLowerCase();
-    const filtered = state.citiesDirectory.filter((c) => !q || String(c.name || '').toLowerCase().includes(q));
+    const cf = coordsFilter.value;
+
+    const filtered = state.citiesDirectory.filter((c) => {
+      if (q && !String(c.name || '').toLowerCase().includes(q)) return false;
+
+      const hasCoords = c.lat != null && c.lng != null && !isNaN(Number(c.lat)) && !isNaN(Number(c.lng));
+      if (cf === 'with' && !hasCoords) return false;
+      if (cf === 'without' && hasCoords) return false;
+
+      return true;
+    });
+
     citiesListBox.replaceChildren(filtered.map((item) => {
       const hasCoords = item.lat != null && item.lng != null && !isNaN(Number(item.lat)) && !isNaN(Number(item.lng));
       const isSelected = editingCityId === item.id;
-      return h('div', { class: 'row between', style: `padding: 8px 6px; border-bottom: 1px solid var(--line); border-radius: 8px; ${isSelected ? 'background: var(--accent-soft, rgba(99,102,241,.12));' : ''}` },
-        h('button', { type: 'button', class: 'link', style: 'text-align: left; flex: 1; text-decoration: none; color: inherit;', onclick: () => selectCityForEdit(item) }, `${item.name} ${hasCoords ? '📍' : '❌'}`),
-        h('button', { type: 'button', class: 'x', onclick: () => confirm(`Видалити «${item.name}»?`) && run(() => api.deleteRow('cities_directory', item.id), 'Видалено') }, '✕')
+
+      return h('div', {
+        class: 'row between',
+        style: `padding: 8px 6px; border-bottom: 1px solid var(--line); border-radius: 8px; ${isSelected ? 'background: var(--accent-soft, rgba(99,102,241,.12));' : ''}`
+      },
+        h('button', {
+          type: 'button',
+          class: 'link',
+          style: 'text-align: left; flex: 1; text-decoration: none; color: inherit; display: inline-flex; align-items: center; gap: 6px;',
+          onclick: () => selectCityForEdit(item)
+        },
+          h('span', {}, item.name),
+          hasCoords ? pinSvg() : crossSvg()
+        ),
+        h('button', {
+          type: 'button',
+          class: 'x',
+          title: 'Видалити',
+          onclick: () => confirm(`Видалити «${item.name}»?`) && run(() => api.deleteRow('cities_directory', item.id), 'Видалено')
+        }, '✕')
       );
     }));
   };
@@ -179,7 +255,9 @@ export function renderDictionaries() {
       h('button', { type: 'button', class: 'btn primary', id: 'btnSaveCity', style: 'flex: 1;', onclick: saveCity }, editingCityId ? 'Оновити місто' : 'Зберегти місто'), 
       editingCityId ? h('button', { type: 'button', class: 'btn', onclick: resetCityForm }, 'Нове') : null
     ),
-    cityFilter, citiesListBox
+    cityFilter,
+    coordsFilter,
+    citiesListBox
   );
 
   const rightMapCol = h('div', { class: 'stack' }, h('div', { id: 'dictMap', class: 'map', style: 'height: 400px; border-radius: 12px;' }));
