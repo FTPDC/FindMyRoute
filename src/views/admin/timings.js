@@ -30,8 +30,8 @@ function buildSelect(label, key, options, currentValue, emptyLabel = '— Обе
   );
 }
 
-function buildInput(label, key, value, isTextArea = false) {
-  return h('label', { class: 'field' },
+function buildInput(label, key, value, isTextArea = false, full = false) {
+  return h('label', { class: 'field' + ((isTextArea || full) ? ' full' : '') },
     h('span', {}, label),
     isTextArea
       ? h('textarea', { name: key, rows: 3, style: 'resize: vertical;' }, value || '')
@@ -40,7 +40,7 @@ function buildInput(label, key, value, isTextArea = false) {
 }
 
 function openTimingDialog(config, existingRow = null) {
-  const dlg = h('dialog', { class: 'tm-modal', style: 'width: min(680px, 96vw); padding: 0; overflow: hidden;' });
+  const dlg = h('dialog', { class: 'tm-modal' });
   const isEdit = !!existingRow;
 
   const closeX = h('button', {
@@ -69,7 +69,7 @@ function openTimingDialog(config, existingRow = null) {
     const val = existingRow ? existingRow[f.key] : '';
     if (f.type === 'warehouse') return buildSelect(f.label, f.key, state.warehouses, val, '— Без складу —');
     if (f.type === 'subcategory') return buildSelect(f.label, f.key, state.subcategories, val, '— Без підкатегорії —');
-    return buildInput(f.label, f.key, val, f.type === 'textarea');
+    return buildInput(f.label, f.key, val, f.type === 'textarea', !!f.full);
   });
 
   const body = h('div', { class: 'tm-modal-body' },
@@ -293,7 +293,7 @@ export function renderTimingsStore() {
       { label: 'ДОСТАВКА', key: 'delivery_day', tone: 'green' }
     ],
     fields: [
-      { key: 'route_name', label: 'Маршрут' },
+     { key: 'route_name', label: 'Маршрут', full: true },
       { key: 'priority_warehouse', label: 'Пріоритетний склад', type: 'warehouse' },
       { key: 'subcategory', label: 'Підкатегорія', type: 'subcategory' },
       { key: 'closing_day', label: 'День закриття' },
