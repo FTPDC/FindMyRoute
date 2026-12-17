@@ -67,13 +67,30 @@ export const saveParcelScan = async (warehouseBarcode, postalCode, warehouseId =
   return data;
 };
 
-export const searchParcelScans = async (query = '', limit = 200) => {
+export const searchParcelScans = async ({
+  query = '',
+  warehouseId = null,
+  user = '',
+  from = null,
+  to = null,
+  limit = 100,
+  offset = 0,
+  sortKey = 'created_at',
+  sortDir = 'desc'
+} = {}) => {
   const { data, error } = await supabase.rpc('search_parcel_scans', {
     p_query: query,
-    p_limit: limit
+    p_warehouse_id: warehouseId,
+    p_user: user,
+    p_from: from,
+    p_to: to,
+    p_limit: limit,
+    p_offset: offset,
+    p_sort_key: sortKey,
+    p_sort_dir: sortDir
   });
   if (error) throw error;
-  return data || [];
+  return data || { total: 0, rows: [] };
 };
 
 export const getUser = async () => (await supabase.auth.getSession()).data.session?.user ?? null;
