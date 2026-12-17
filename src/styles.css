@@ -857,7 +857,7 @@ body.scanner-active header.topbar { display: none !important; }
 .tm-admin-top {
   padding: 16px 20px;
 }
-
+ 
 .tm-admin-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
