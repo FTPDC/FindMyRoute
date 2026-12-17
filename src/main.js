@@ -93,14 +93,29 @@ const tick = () => {
 tick();
 setInterval(tick, 30000);
 
+let lastUserKey = null;
+let authBootstrapped = false;
+
 onAuth((user) => setTimeout(async () => {
+  const key = user?.id || null;
+  const changed = key !== lastUserKey;
+  lastUserKey = key;
+
+  if (!changed && authBootstrapped) return;
+  authBootstrapped = true;
+
   await applyUser(user);
   if (state.routes.length) await reload();
-  else renderAdmin();
+  else await reload();
 }, 0));
 
 getUser()
-  .then((u) => applyUser(u))
+  .then(async (u) => {
+    if (authBootstrapped) return;
+    authBootstrapped = true;
+    lastUserKey = u?.id || null;
+    await applyUser(u);
+  })
   .finally(async () => {
-    await reload();
+    if (!state.routes.length) await reload();
   });
