@@ -77,7 +77,6 @@ function render() {
         type: 'button',
         onclick: () => { activeTab = t.id; render(); }
       }, t.label)),
-      h('a', { class: 'btn', href: '../' }, '← Основний сайт'),
       h('button', { class: 'btn', type: 'button', onclick: () => api.signOut() }, 'Вийти')
     )
   );
