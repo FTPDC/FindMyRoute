@@ -12,11 +12,7 @@ import {
   renderTimingsDropshipping 
 } from './timings.js';
 
-import { renderScannerView } from '../../shared/scanner.js';
-import { renderScansAdmin } from '../../shared/scans.js';
-
 let currentTab = 'routes';
-let storekeeperTab = 'scanner';
 
 const ADMIN_TABS = [
   { id: 'routes', label: 'Маршрути', render: renderRoutesView },
@@ -24,25 +20,8 @@ const ADMIN_TABS = [
   { id: 'timings_np', label: 'Тайминги НП', render: renderTimingsNP },
   { id: 'timings_pickup', label: 'Самовивіз', render: renderTimingsPickup },
   { id: 'timings_store', label: 'Тайминги магазин', render: renderTimingsStore },
-  { id: 'timings_dropshipping', label: 'Дропшипінг НП', render: renderTimingsDropshipping },
-  { id: 'scanner', label: 'Сканер ШК', render: renderScannerView },
-  { id: 'scans', label: 'Пошук ШК', render: renderScansAdmin }
+  { id: 'timings_dropshipping', label: 'Дропшипінг НП', render: renderTimingsDropshipping }
 ];
-
-// Події з scanner.js для перемикання вкладок
-window.addEventListener('fmr:storekeeper-tab', (e) => {
-  if (state.isStorekeeper && !state.isAdmin) {
-    storekeeperTab = e.detail;
-    renderAdmin();
-  }
-});
-
-window.addEventListener('fmr:exit-scanner-admin', () => {
-  if (state.isAdmin) {
-    currentTab = 'routes';
-    renderAdmin();
-  }
-});
 
 export function initAdmin(reloadFn) {
   setReload(reloadFn);
@@ -58,7 +37,6 @@ export function renderAdmin() {
   }
 
   if (!state.isAdmin && !state.isStorekeeper) {
-    document.body.classList.remove('scanner-active');
     return v.replaceChildren(h('div', { class: 'card narrow' },
       h('h2', {}, 'Немає доступу'),
       h('p', { class: 'muted' }, 'Обліковий запис не має активної ролі адміністратора або комірника.'),
@@ -66,34 +44,14 @@ export function renderAdmin() {
     ));
   }
 
-  // --- КОМІРНИК (без прав адміна) ---
+  // Комірник на основному сайті більше не сканує — переадресовуємо на /scan/
   if (state.isStorekeeper && !state.isAdmin) {
-    const tabs = [
-      { id: 'scanner', label: 'Сканування ШК', render: renderScannerView },
-      { id: 'scans', label: 'Пошук ШК', render: renderScansAdmin }
-    ];
-
-    const active = tabs.find((t) => t.id === storekeeperTab) || tabs[0];
-
-    // Повноекранний режим сканера на ТСД вмикається лише коли активний сканер
-    document.body.classList.toggle('scanner-active', active.id === 'scanner');
-
-    const header = h('div', { class: 'card row between admin-bar', style: 'flex-wrap: wrap; gap: 12px;' },
-      h('div', {},
-        h('b', {}, state.user.email),
-        h('div', { class: 'muted' }, 'Комірник')
-      ),
-      h('div', { class: 'row wrap', style: 'gap: 6px;' },
-        ...tabs.map((t) => h('button', {
-          class: 'btn ' + (storekeeperTab === t.id ? 'primary' : ''),
-          type: 'button',
-          onclick: () => { storekeeperTab = t.id; renderAdmin(); }
-        }, t.label)),
-        h('button', { class: 'btn', type: 'button', onclick: () => api.signOut() }, 'Вийти')
-      )
-    );
-
-    return v.replaceChildren(h('div', { class: 'stack' }, header, active.render()));
+    return v.replaceChildren(h('div', { class: 'card narrow' },
+      h('h2', {}, 'Сканування ШК'),
+      h('p', { class: 'muted' }, 'Сканування доступне на окремій сторінці.'),
+      h('a', { class: 'btn primary block', href: './scan/' }, 'Перейти до сканування'),
+      h('button', { class: 'btn block', type: 'button', onclick: () => api.signOut() }, 'Вийти')
+    ));
   }
 
   // --- АДМІН ---
@@ -112,9 +70,6 @@ export function renderAdmin() {
   );
 
   const activeTab = ADMIN_TABS.find((t) => t.id === currentTab) || ADMIN_TABS[0];
-
-  // Для адміна теж вмикаємо повноекранний сканер на ТСД, коли відкрита вкладка сканера
-  document.body.classList.toggle('scanner-active', activeTab.id === 'scanner');
 
   v.replaceChildren(h('div', { class: 'stack' }, header, activeTab.render()));
 }
