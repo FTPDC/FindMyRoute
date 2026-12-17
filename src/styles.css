@@ -794,8 +794,6 @@ dialog iframe { flex: 1; border: 0; border-radius: 12px; }
 
 /* ==========================================================================
    15. АДАПТИВ ДЛЯ ТСД (портрет 480×800)
-   - За замовчуванням шапка компактна, але ВИДИМА (щоб можна було вийти в меню).
-   - Повноекранний режим сканера вмикається класом body.scanner-active.
    ========================================================================== */
 @media (max-width: 900px), (max-height: 560px) {
   /* Компактна глобальна шапка (залишається видимою) */
@@ -824,7 +822,7 @@ dialog iframe { flex: 1; border: 0; border-radius: 12px; }
   .admin-bar .btn { padding: 6px 10px !important; font-size: 0.78rem !important; }
 
   /* ---- ПОВНОЕКРАННИЙ РЕЖИМ СКАНЕРА ---- */
-body.scanner-active header.topbar { display: none !important; }
+  body.scanner-active header.topbar { display: none !important; }
 
   body.scanner-active main.container {
     padding: 4px 8px 10px !important;
@@ -851,7 +849,9 @@ body.scanner-active header.topbar { display: none !important; }
     padding: 4px 6px;
     font-size: 0.78rem;
   }
-  /* ==========================================================================
+} /* <--- ОСЬ ЦЯ ДУЖКА БУЛА ВІДСУТНЯ */
+
+/* ==========================================================================
    16. АДМІНКА ТАЙМИНГІВ — СІТКА КАРТОК + МОДАЛКА
    ========================================================================== */
 .tm-admin-top {
@@ -862,6 +862,7 @@ body.scanner-active header.topbar { display: none !important; }
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 16px;
+  align-items: start;
 }
 
 .tm-admin-card {
