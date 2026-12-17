@@ -1,31 +1,8 @@
-import { h, $ } from '../../lib/dom.js';
+import { h } from '../../lib/dom.js';
 import { state } from '../../state.js';
 import { toast } from '../../ui.js';
 import * as api from '../../lib/api.js';
 import { run } from './shared.js';
-
-// --- ВИПРАВЛЕНО: Тепер функція приймає і label (назву), і key (системне ім'я) ---
-function buildSelect(label, key, options, currentValue, emptyLabel = '— Оберіть —') {
-  const opts = options.map(opt => {
-    const val = typeof opt === 'string' ? opt : opt.name;
-    return h('option', { value: val, selected: val === currentValue }, val);
-  });
-
-  if (currentValue && !options.some(o => (typeof o === 'string' ? o : o.name) === currentValue)) {
-    opts.push(h('option', { value: currentValue, selected: true }, `${currentValue} (немає в довіднику)`));import { h, $ } from '../../lib/dom.js';
-import { state } from '../../state.js';
-import { toast } from '../../ui.js';
-import * as api from '../../lib/api.js';
-import { run } from './shared.js';
-
-// --- ХЕЛПЕРИ ---
-const clean = (s) => String(s || '').replace(/[^A-Za-z0-9]/g, '');
-
-function shortEmail(email) {
-  const s = String(email || '');
-  const i = s.indexOf('@');
-  return i > 0 ? s.slice(0, i) : s;
-}
 
 function whLabel(name) {
   if (!name) return 'Без складу';
@@ -62,7 +39,6 @@ function buildInput(label, key, value, isTextArea = false) {
   );
 }
 
-// --- МОДАЛЬНЕ ВІКНО ---
 function openTimingDialog(config, existingRow = null) {
   const dlg = h('dialog', { class: 'tm-modal', style: 'width: min(680px, 96vw); padding: 0; overflow: hidden;' });
   const isEdit = !!existingRow;
@@ -127,7 +103,6 @@ function openTimingDialog(config, existingRow = null) {
   dlg.showModal();
 }
 
-// --- КАРТКА ---
 function buildTimingCard(config, row) {
   const whName = row[config.badgeKey];
   const whText = whName ? whLabel(whName) : 'Без складу';
@@ -187,7 +162,6 @@ function buildTimingCard(config, row) {
   );
 }
 
-// --- ГОЛОВНИЙ РЕНДЕР ВКЛАДКИ ---
 function renderTimingsGrid(config) {
   const data = state[config.tableName] || [];
   let query = '';
@@ -246,8 +220,6 @@ function renderTimingsGrid(config) {
     grid
   );
 }
-
-// --- КОНФІГУРАЦІЇ ДЛЯ 4 ВКЛАДОК ---
 
 export function renderTimingsNP() {
   return renderTimingsGrid({
@@ -359,168 +331,4 @@ export function renderTimingsDropshipping() {
       { key: 'warehouse_address', label: 'Адреса складу', type: 'textarea' }
     ]
   });
-}
-  }
-
-  return h('label', { class: 'field' }, 
-    h('span', {}, label), 
-    // ВИПРАВЛЕНО: тепер атрибут name дорівнює key (наприклад, "warehouse")
-    h('select', { name: key }, 
-      h('option', { value: '' }, emptyLabel),
-      ...opts
-    )
-  );
-}
-
-function buildInput(label, key, value, isTextArea = false) {
-  return h('label', { class: 'field' }, 
-    h('span', {}, label),
-    isTextArea 
-      ? h('textarea', { name: key, rows: 3, style: 'resize: vertical;' }, value || '')
-      : h('input', { name: key, value: value || '', maxlength: 255 })
-  );
-}
-
-function openTimingDialog(tableName, title, columns, existingRow = null) {
-  const dlg = h('dialog', { style: 'width: min(800px, 95vw); padding: 20px;' });
-  const form = h('form', { class: 'stack', style: 'max-height: 80vh; overflow-y: auto; padding-right: 8px;' });
-  
-  const isEdit = !!existingRow;
-  const dialogTitle = isEdit ? `Редагувати: ${title}` : `Додати: ${title}`;
-
-  const formFields = columns.map(col => {
-    const val = existingRow ? existingRow[col.key] : '';
-    
-    // ВИПРАВЛЕНО: передаємо col.label та col.key
-    if (col.type === 'warehouse') {
-      return buildSelect(col.label, col.key, state.warehouses, val);
-    }
-    if (col.type === 'subcategory') {
-      return buildSelect(col.label, col.key, state.subcategories, val);
-    }
-    
-    return buildInput(col.label, col.key, val, col.type === 'textarea');
-  });
-
-  form.append(
-    h('h3', {}, dialogTitle),
-    h('div', { class: 'grid2' }, ...formFields),
-    h('div', { class: 'row end', style: 'margin-top: 16px;' },
-      h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Скасувати'),
-      h('button', { 
-        class: 'btn primary', 
-        type: 'submit',
-        onclick: (e) => {
-          e.preventDefault();
-          const fd = new FormData(form);
-          const payload = {};
-          
-          columns.forEach(col => {
-            payload[col.key] = String(fd.get(col.key) || '').trim() || null;
-          });
-
-          const action = isEdit 
-            ? () => api.updateRow(tableName, existingRow.id, payload)
-            : () => api.insertRow(tableName, payload);
-
-          run(action, isEdit ? 'Оновлено' : 'Додано').then(() => dlg.close());
-        }
-      }, isEdit ? 'Зберегти зміни' : 'Створити')
-    )
-  );
-
-  dlg.append(form);
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
-}
-
-export function renderTimingsTable(title, tableName, columns) {
-  const data = state[tableName] || [];
-
-  const td = (text) => h('td', { style: 'padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 13px; vertical-align: top; max-width: 300px; word-wrap: break-word;' }, text || '—');
-
-  const table = h('table', { style: 'width: 100%; border-collapse: collapse; text-align: left;' },
-    h('thead', {}, h('tr', {}, 
-      columns.map(col => h('th', { style: 'padding: 12px; border-bottom: 2px solid var(--line); font-weight: 600; font-size: 12px; text-transform: uppercase; color: var(--muted); white-space: nowrap;' }, col.label)),
-      h('th', { style: 'padding: 12px; border-bottom: 2px solid var(--line); width: 80px;' }, 'Дії')
-    )),
-    h('tbody', {}, 
-      data.length ? data.map(row => h('tr', {}, 
-        columns.map(col => td(row[col.key])),
-        h('td', { style: 'padding: 10px; border-bottom: 1px solid var(--line); white-space: nowrap;' },
-          h('button', { class: 'btn sm', style: 'margin-right: 6px;', onclick: () => openTimingDialog(tableName, title, columns, row) }, '✎'),
-          h('button', { class: 'btn danger sm', onclick: () => {
-            if (confirm(`Видалити цей запис?`)) {
-              run(() => api.deleteRow(tableName, row.id), 'Видалено');
-            }
-          } }, '✕')
-        )
-      )) : h('tr', {}, h('td', { colspan: columns.length + 1, style: 'padding: 20px; text-align: center; color: var(--muted);' }, 'Немає записів. Натисніть "+ Додати", щоб створити перший.'))
-    )
-  );
-
-  return h('div', { class: 'card stack' },
-    h('div', { class: 'row between' }, 
-      h('h3', {}, `${title} (${data.length})`),
-      h('button', { class: 'btn primary sm', onclick: () => openTimingDialog(tableName, title, columns) }, '+ Додати')
-    ),
-    h('div', { style: 'overflow-x: auto;' }, table)
-  );
-}
-
-export function renderTimingsNP() {
-  const columns = [
-    { key: 'warehouse', label: 'Склад', type: 'warehouse' },
-    { key: 'dispatch_time', label: 'Відправка' },
-    { key: 'cutoff_time', label: 'Граничний час' },
-    { key: 'dos_category', label: 'Категорія' },
-    { key: 'dos_subcategory', label: 'Підкатегорія', type: 'subcategory' },
-    { key: 'dos_shipment_type', label: 'Тип' },
-    { key: 'warehouse_address', label: 'Адреса', type: 'textarea' },
-  ];
-  return renderTimingsTable('Тайминги НП', 'timings_np', columns);
-}
-
-export function renderTimingsPickup() {
-  const columns = [
-    { key: 'warehouse', label: 'Склад', type: 'warehouse' },
-    { key: 'issue_time', label: 'Час видачі' },
-    { key: 'cutoff_time_today', label: 'Граничний час' },
-    { key: 'dos_category', label: 'Категорія' },
-    { key: 'dos_subcategory', label: 'Підкатегорія', type: 'subcategory' },
-    { key: 'receipt_time', label: 'Отримання' },
-    { key: 'address', label: 'Адреса', type: 'textarea' },
-    { key: 'work_schedule', label: 'Графік', type: 'textarea' },
-    { key: 'contact_person', label: 'Контакт' },
-  ];
-  return renderTimingsTable('Тайминги Самовивіз', 'timings_pickup', columns);
-}
-
-export function renderTimingsStore() {
-  const columns = [
-    { key: 'route_name', label: 'Маршрут' },
-    { key: 'priority_warehouse', label: 'Пріоритетний склад', type: 'warehouse' },
-    { key: 'subcategory', label: 'Підкатегорія', type: 'subcategory' },
-    { key: 'closing_day', label: 'День закриття' },
-    { key: 'closing_time', label: 'Таймінг закриття' },
-    { key: 'delivery_day', label: 'День доставки' },
-    { key: 'comment', label: 'Коментар', type: 'textarea' },
-  ];
-  return renderTimingsTable('Тайминги Магазин', 'timings_store', columns);
-}
-
-export function renderTimingsDropshipping() {
-  const columns = [
-    { key: 'city_warehouse', label: 'Місто/Склад', type: 'warehouse' },
-    { key: 'dispatch_time', label: 'Відправка' },
-    { key: 'cutoff_time', label: 'Граничний час' },
-    { key: 'dos_category', label: 'Категорія в ДОС' },
-    { key: 'dos_subcategory', label: 'Підкатегорія в ДОС', type: 'subcategory' },
-    { key: 'dos_delivery_type', label: 'Тип доставки' },
-    { key: 'contact_person', label: 'Контактна особа' },
-    { key: 'shipping_address', label: 'Адреса відправки', type: 'textarea' },
-    { key: 'warehouse_address', label: 'Адреса складу', type: 'textarea' },
-  ];
-  return renderTimingsTable('Дропшипінг НП', 'timings_dropshipping', columns);
 }
