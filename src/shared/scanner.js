@@ -38,6 +38,19 @@ const getQueue = () => {
   try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch { return []; }
 };
 const setQueue = (q) => localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+const removeFromQueue = (id) => {
+  const cur = getQueue();
+  let next;
+  if (id) {
+    next = cur.filter((x) => x.id !== id);
+    // Страховка: якщо id чомусь не знайдено (старі елементи без id),
+    // щоб не зациклити while — просто знімаємо перший.
+    if (next.length === cur.length) next = cur.slice(1);
+  } else {
+    next = cur.slice(1);
+  }
+  setQueue(next);
+};
 
 const getHistory = () => {
   try {
@@ -202,13 +215,13 @@ async function processQueue() {
     const item = q[0];
 
     try {
-      const res = await api.saveParcelScan(
+       const res = await api.saveParcelScan(
         item.warehouse,
         item.postal,
         item.warehouse_id || null
       );
 
-      setQueue(q.slice(1));
+      removeFromQueue(item.id);
 
       if (res?.ok) {
         addHistory({
