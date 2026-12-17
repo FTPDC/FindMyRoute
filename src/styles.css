@@ -851,13 +851,13 @@ body.scanner-active header.topbar { display: none !important; }
     padding: 4px 6px;
     font-size: 0.78rem;
   }
-   /* ==========================================================================
+  /* ==========================================================================
    16. АДМІНКА ТАЙМИНГІВ — СІТКА КАРТОК + МОДАЛКА
    ========================================================================== */
 .tm-admin-top {
   padding: 16px 20px;
 }
- 
+
 .tm-admin-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
@@ -896,7 +896,7 @@ body.scanner-active header.topbar { display: none !important; }
   font-weight: 700;
   background: color-mix(in srgb, var(--brand) 12%, transparent);
   color: var(--brand);
-  max-width: 75%;
+  max-width: 78%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -941,7 +941,9 @@ body.scanner-active header.topbar { display: none !important; }
   color: var(--muted);
   margin-bottom: 3px;
 }
-.tm-metric.green .tm-metric-label { color: var(--ok); }
+.tm-metric.green .tm-metric-label {
+  color: var(--ok);
+}
 .tm-metric-val {
   font-size: 13px;
   font-weight: 700;
@@ -972,7 +974,7 @@ body.scanner-active header.topbar { display: none !important; }
 dialog.tm-modal {
   width: min(680px, 96vw);
   max-height: 92vh;
-  padding: 0;
+  padding: 0 !important;
   border-radius: 16px;
   overflow: hidden;
 }
@@ -999,6 +1001,11 @@ dialog.tm-modal {
   flex: 1;
 }
 
+.tm-modal-body .grid2 > .field.full,
+.tm-modal-body .grid2 > .field:has(textarea) {
+  grid-column: 1 / -1;
+}
+
 .tm-modal-foot {
   display: flex;
   justify-content: flex-end;
@@ -1015,5 +1022,4 @@ dialog.tm-modal {
   .tm-modal-body .grid2 {
     grid-template-columns: 1fr;
   }
-}
 }
