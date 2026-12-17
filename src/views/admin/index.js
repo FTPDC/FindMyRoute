@@ -4,7 +4,6 @@ import * as api from '../../lib/api.js';
 import { setReload, loginCard } from './shared.js';
 import { renderRoutesView } from './routes.js';
 import { renderDictionaries } from './dictionaries.js';
-
 import { 
   renderTimingsNP, 
   renderTimingsPickup, 
@@ -13,6 +12,12 @@ import {
 } from './timings.js';
 
 let currentTab = 'routes';
+
+const shortEmail = (email) => {
+  const s = String(email || '');
+  const i = s.indexOf('@');
+  return i > 0 ? s.slice(0, i) : s;
+};
 
 const ADMIN_TABS = [
   { id: 'routes', label: 'Маршрути', render: renderRoutesView },
@@ -44,7 +49,6 @@ export function renderAdmin() {
     ));
   }
 
-  // Комірник на основному сайті більше не сканує — переадресовуємо на /scan/
   if (state.isStorekeeper && !state.isAdmin) {
     return v.replaceChildren(h('div', { class: 'card narrow' },
       h('h2', {}, 'Сканування ШК'),
@@ -54,7 +58,6 @@ export function renderAdmin() {
     ));
   }
 
-  // --- АДМІН ---
   const navButtons = ADMIN_TABS.map((tab) => h('button', {
     class: 'btn ' + (currentTab === tab.id ? 'primary' : ''),
     type: 'button',
@@ -62,7 +65,10 @@ export function renderAdmin() {
   }, tab.label));
 
   const header = h('div', { class: 'card row between admin-bar', style: 'flex-wrap: wrap; gap: 12px;' },
-    h('div', {}, h('b', {}, state.user.email), h('div', { class: 'muted' }, 'Адміністратор')),
+    h('div', {},
+      h('b', {}, shortEmail(state.user.email)),
+      h('div', { class: 'muted' }, 'Адміністратор')
+    ),
     h('div', { class: 'row', style: 'flex-wrap: wrap; gap: 6px;' },
       ...navButtons,
       h('button', { class: 'btn', onclick: () => api.signOut() }, 'Вийти')
