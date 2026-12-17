@@ -4,6 +4,7 @@ import { toast } from '../ui.js';
 import * as api from '../lib/api.js';
 
 const clean = (s) => String(s || '').replace(/[^A-Za-z0-9]/g, '');
+const PAGE_SIZE = 100;
 
 const fmtTime = (iso) => {
   try {
@@ -39,43 +40,88 @@ function highlight(text, queries) {
   return parts;
 }
 
-export function renderScansAdmin() {
-  const st = { rows: [], query: '', timer: null };
+function shortEmail(email) {
+  const s = String(email || '');
+  const at = s.indexOf('@');
+  return at > 0 ? s.slice(0, at) : s;
+}
 
-  const input = h('input', {
+function userLabel(r) {
+  return r.user_full_name || r.user_login || r.created_by_short || shortEmail(r.created_by) || '—';
+}
+
+export function renderScansAdmin() {
+  const st = {
+    rows: [],
+    total: 0,
+    page: 0,
+    sortKey: 'created_at',
+    sortDir: 'desc',
+    timer: null,
+    loading: false
+  };
+
+  const queryInput = h('input', {
     type: 'search',
-    placeholder: 'Пошук за частиною ШК (мін. 3 символи)…',
-    oninput: () => {
-      st.query = input.value.trim();
-      clearTimeout(st.timer);
-      if (st.query.length >= 3) {
-        st.timer = setTimeout(() => doSearch(st.query), 400);
-      }
-    },
-    onkeydown: (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); doSearch(input.value.trim()); }
-    }
+    placeholder: 'ШК (мін. 4 символи)…',
+    oninput: () => scheduleSearch()
+  });
+
+  const whSelect = h('select', { onchange: () => { st.page = 0; doSearch(); } },
+    h('option', { value: '' }, 'Усі склади'),
+    ...(state.warehouses || []).map((w) =>
+      h('option', { value: String(w.id) }, w.display_name || w.name)
+    )
+  );
+
+  const userInput = h('input', {
+    type: 'search',
+    placeholder: 'Користувач (логін / ПІБ / email)…',
+    oninput: () => scheduleSearch()
+  });
+
+  const fromInput = h('input', {
+    type: 'datetime-local',
+    onchange: () => { st.page = 0; doSearch(); }
+  });
+
+  const toInput = h('input', {
+    type: 'datetime-local',
+    onchange: () => { st.page = 0; doSearch(); }
   });
 
   const summary = h('p', { class: 'muted' }, 'Завантаження…');
   const tbody = h('tbody');
+  const paginationBox = h('div', { class: 'row between wrap', style: 'gap: 8px; margin-top: 10px;' });
+
+  const columns = [
+    { key: 'created_at', label: 'Час (Київ)' },
+    { key: 'warehouse', label: 'Склад' },
+    { key: 'warehouse_barcode', label: 'Складський ШК' },
+    { key: 'postal_code', label: 'Поштовий ШК' },
+    { key: 'user', label: 'Користувач' }
+  ];
+
+  const thead = h('thead', {}, h('tr', {},
+    ...columns.map((col) => h('th', {
+      style: 'cursor: pointer; user-select: none; white-space: nowrap;',
+      title: 'Натисніть для сортування',
+      onclick: () => {
+        if (st.sortKey === col.key) {
+          st.sortDir = st.sortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          st.sortKey = col.key;
+          st.sortDir = 'desc';
+        }
+        st.page = 0;
+        doSearch();
+      }
+    }, `${col.label}${st.sortKey === col.key ? (st.sortDir === 'asc' ? ' ▲' : ' ▼') : ''}`))
+  ));
 
   const table = h('div', { class: 'table-wrap' },
-    h('table', {},
-      h('thead', {}, h('tr', {},
-        h('th', {}, 'Час (Київ)'),
-        h('th', {}, 'Склад'),
-        h('th', {}, 'Складський ШК'),
-        h('th', {}, 'Поштовий ШК'),
-        h('th', {}, 'Користувач')
-      )),
-      tbody
-    )
+    h('table', {}, thead, tbody)
   );
-
-  function userLabel(r) {
-    return r.user_full_name || r.user_login || r.created_by || '—';
-  }
 
   function drawRows() {
     if (!st.rows.length) {
@@ -83,9 +129,8 @@ export function renderScansAdmin() {
       return;
     }
 
-    const qRaw = st.query;
-    const qClean = clean(st.query);
-    const qs = [qRaw, qClean].filter((x, i, a) => x && a.indexOf(x) === i);
+    const rawQ = queryInput.value.trim();
+    const qs = [rawQ, clean(rawQ)].filter((x, i, a) => x && a.indexOf(x) === i);
 
     tbody.replaceChildren(st.rows.map((r) => h('tr', {},
       h('td', { class: 'muted' }, fmtTime(r.created_at)),
@@ -96,34 +141,180 @@ export function renderScansAdmin() {
     )));
   }
 
-  async function doSearch(query) {
+  function renderPagination() {
+    const totalPages = Math.max(1, Math.ceil(st.total / PAGE_SIZE));
+    const pageNum = st.page + 1;
+
+    const prevBtn = h('button', {
+      class: 'btn sm',
+      type: 'button',
+      disabled: st.page <= 0,
+      onclick: () => { if (st.page > 0) { st.page--; doSearch(); } }
+    }, '← Попередня');
+
+    const nextBtn = h('button', {
+      class: 'btn sm',
+      type: 'button',
+      disabled: st.page + 1 >= totalPages,
+      onclick: () => { if (st.page + 1 < totalPages) { st.page++; doSearch(); } }
+    }, 'Наступна →');
+
+    paginationBox.replaceChildren(
+      h('span', { class: 'muted', style: 'font-size: 0.82rem;' }, `Сторінка ${pageNum} з ${totalPages} · записів: ${st.total}`),
+      h('div', { class: 'row', style: 'gap: 6px;' }, prevBtn, nextBtn)
+    );
+  }
+
+  function buildParams() {
+    const rawQuery = queryInput.value.trim();
+    const q = rawQuery.length >= 4 ? rawQuery : '';
+    const wh = whSelect.value ? Number(whSelect.value) : null;
+    const usr = userInput.value.trim();
+    const fromVal = fromInput.value ? new Date(fromInput.value).toISOString() : null;
+    const toVal = toInput.value ? new Date(toInput.value).toISOString() : null;
+
+    return {
+      rawQuery,
+      query: q,
+      warehouseId: wh,
+      user: usr,
+      from: fromVal,
+      to: toVal
+    };
+  }
+
+  function validateParams(p) {
+    const hasOther = p.warehouseId || p.user || p.from || p.to;
+
+    if (p.rawQuery && p.rawQuery.length < 4 && !hasOther) {
+      summary.textContent = 'Для пошуку по ШК введіть мінімум 4 символи.';
+      return false;
+    }
+
+    if (p.from && p.to) {
+      const diff = new Date(p.to).getTime() - new Date(p.from).getTime();
+      if (diff < 0) {
+        toast('Початок періоду більший за кінець', 'error');
+        return false;
+      }
+      if (diff > 366 * 24 * 3600 * 1000) {
+        toast('Період занадто великий (максимум 1 рік)', 'error');
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  function scheduleSearch() {
+    clearTimeout(st.timer);
+    st.timer = setTimeout(() => {
+      const p = buildParams();
+      if (p.rawQuery && p.rawQuery.length < 4) {
+        const hasOther = p.warehouseId || p.user || p.from || p.to;
+        if (!hasOther) {
+          summary.textContent = 'Для пошуку по ШК введіть мінімум 4 символи.';
+          return;
+        }
+      }
+      st.page = 0;
+      doSearch();
+    }, 450);
+  }
+
+  async function doSearch() {
+    if (st.loading) return;
+
+    const p = buildParams();
+    if (!validateParams(p)) return;
+
+    st.loading = true;
+    summary.textContent = 'Пошук…';
+
     try {
-      summary.textContent = 'Пошук…';
-      const rows = await api.searchParcelScans(query || '', query ? 200 : 50);
-      st.rows = rows;
-      summary.textContent = query
-        ? `Знайдено записів: ${rows.length}`
-        : `Останні записи: ${rows.length}`;
+      const res = await api.searchParcelScans({
+        query: p.query,
+        warehouseId: p.warehouseId,
+        user: p.user,
+        from: p.from,
+        to: p.to,
+        limit: PAGE_SIZE,
+        offset: st.page * PAGE_SIZE,
+        sortKey: st.sortKey,
+        sortDir: st.sortDir
+      });
+
+      st.rows = res.rows || [];
+      st.total = Number(res.total || 0);
       drawRows();
+      renderPagination();
+
+      summary.textContent = st.total
+        ? `Знайдено записів: ${st.total}`
+        : 'Нічого не знайдено';
     } catch (e) {
       console.error(e);
       summary.textContent = 'Помилка пошуку';
       toast('Помилка пошуку', 'error');
+    } finally {
+      st.loading = false;
     }
   }
 
-  const searchBtn = h('button', { class: 'btn primary sm', type: 'button', onclick: () => doSearch(input.value.trim()) }, 'Шукати');
-  const recentBtn = h('button', { class: 'btn sm', type: 'button', onclick: () => { input.value = ''; st.query = ''; doSearch(''); } }, 'Останні 50');
+  const searchBtn = h('button', {
+    class: 'btn primary sm',
+    type: 'button',
+    onclick: () => { st.page = 0; doSearch(); }
+  }, 'Шукати');
 
-  setTimeout(() => doSearch(''), 0);
+  const resetBtn = h('button', {
+    class: 'btn sm',
+    type: 'button',
+    onclick: () => {
+      queryInput.value = '';
+      whSelect.value = '';
+      userInput.value = '';
+      fromInput.value = '';
+      toInput.value = '';
+      st.page = 0;
+      doSearch();
+    }
+  }, 'Скинути фільтри');
+
+  const recentBtn = h('button', {
+    class: 'btn sm',
+    type: 'button',
+    onclick: () => {
+      queryInput.value = '';
+      whSelect.value = '';
+      userInput.value = '';
+      fromInput.value = '';
+      toInput.value = '';
+      st.page = 0;
+      st.sortKey = 'created_at';
+      st.sortDir = 'desc';
+      doSearch();
+    }
+  }, 'Останні 100');
+
+  setTimeout(() => doSearch(), 0);
 
   return h('div', { class: 'card stack' },
     h('div', { class: 'row between wrap', style: 'gap: 8px;' },
-      h('h3', {}, 'Пошук сканів ШК'),
-      h('div', { class: 'row wrap', style: 'gap: 6px;' }, searchBtn, recentBtn)
+      h('h3', { style: 'margin: 0;' }, 'Пошук сканів ШК'),
+      h('div', { class: 'row wrap', style: 'gap: 6px;' }, searchBtn, recentBtn, resetBtn)
     ),
-    input,
+    h('div', { class: 'grid3' },
+      h('label', { class: 'field' }, h('span', {}, 'Пошук по ШК (мін. 4)'), queryInput),
+      h('label', { class: 'field' }, h('span', {}, 'Склад'), whSelect),
+      h('label', { class: 'field' }, h('span', {}, 'Користувач'), userInput)
+    ),
+    h('div', { class: 'grid2' },
+      h('label', { class: 'field' }, h('span', {}, 'Період з'), fromInput),
+      h('label', { class: 'field' }, h('span', {}, 'Період по'), toInput)
+    ),
     summary,
-    table
+    table,
+    paginationBox
   );
 }
