@@ -3,50 +3,8 @@ import { state } from '../state.js';
 import { toast } from '../ui.js';
 import * as api from '../lib/api.js';
 
-const QUEUE_KEY = 'fmr_scan_queue_v1';
-const HIST_PREFIX = 'fmr_scan_history_v1:';
-const MAX_HISTORY = 50;
-const VISIBLE_HISTORY = 3;
-
-let els = {};
-let audioCtx = null;
-let audioUnlocked = false;
-let processing = false;
-let retryTimer = null;
-let bannerTimer = null;
-
 const clean = (s) => String(s || '').replace(/[^A-Za-z0-9]/g, '');
-const SERVICE_WH_RE = /^KLIENT\d*$/i;
-const isServiceWh = (v) => SERVICE_WH_RE.test(String(v || '').trim());
-
-const SOUND_BASE = (import.meta.env?.BASE_URL || './').replace(/\/?$/, '/');
-const audioMap = {
-  ok: new Audio(`${SOUND_BASE}sounds/ok.mp3`),
-  dup: new Audio(`${SOUND_BASE}sounds/dup.mp3`),
-  err: new Audio(`${SOUND_BASE}sounds/error.mp3`)
-};
-Object.values(audioMap).forEach((a) => {
-  a.preload = 'auto';
-  a.volume = 1;
-});
-
-const userKey = () => String(state.user?.email || state.profile?.login || 'anon').toLowerCase();
-const histKey = () => `${HIST_PREFIX}${userKey()}`;
-
-const getQueue = () => {
-  try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch { return []; }
-};
-const setQueue = (q) => localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
-
-const getHistory = () => {
-  try {
-    const raw = JSON.parse(localStorage.getItem(histKey()) || '[]');
-    return Array.isArray(raw) ? raw.slice(0, MAX_HISTORY) : [];
-  } catch { return []; }
-};
-const setHistory = (hst) => {
-  localStorage.setItem(histKey(), JSON.stringify(hst.slice(0, MAX_HISTORY)));
-};
+const PAGE_SIZE = 100;
 
 const fmtTime = (iso) => {
   try {
@@ -58,537 +16,305 @@ const fmtTime = (iso) => {
   } catch { return iso || ''; }
 };
 
-const fmtShortTime = (iso) => {
-  try {
-    return new Date(iso).toLocaleTimeString('uk-UA', {
-      timeZone: 'Europe/Kyiv',
-      hour: '2-digit', minute: '2-digit', second: '2-digit'
-    });
-  } catch { return ''; }
-};
+function highlight(text, queries) {
+  const s = String(text || '');
+  const qs = [...new Set(queries.map((q) => String(q || '').toLowerCase()).filter(Boolean))];
+  if (!qs.length) return s;
 
-function unlockAudio() {
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-  } catch {}
-
-  if (audioUnlocked) return;
-  audioUnlocked = true;
-
-  try {
-    const a = audioMap.ok;
-    if (a) {
-      a.muted = true;
-      const p = a.play();
-      if (p && p.then) {
-        p.then(() => { a.pause(); a.currentTime = 0; a.muted = false; })
-         .catch(() => { a.muted = false; });
-      } else {
-        a.pause(); a.currentTime = 0; a.muted = false;
+  let parts = [s];
+  for (const q of qs) {
+    const next = [];
+    for (const part of parts) {
+      if (typeof part !== 'string') { next.push(part); continue; }
+      const lo = part.toLowerCase();
+      let i = 0, j;
+      while ((j = lo.indexOf(q, i)) >= 0) {
+        if (j > i) next.push(part.slice(i, j));
+        next.push(h('mark', {}, part.slice(j, j + q.length)));
+        i = j + q.length;
       }
+      next.push(part.slice(i));
     }
-  } catch {}
-}
-
-function webBeep(kind) {
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-
-    const compressor = audioCtx.createDynamicsCompressor();
-    compressor.connect(audioCtx.destination);
-
-    const playTone = (freq, duration, delay = 0, type = 'sine') => {
-      const t0 = audioCtx.currentTime + delay;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, t0);
-      gain.gain.setValueAtTime(0.9, t0);
-      gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
-      osc.connect(gain).connect(compressor);
-      osc.start(t0);
-      osc.stop(t0 + duration + 0.03);
-    };
-
-    if (kind === 'ok') {
-      playTone(1200, 0.16, 0);
-    } else if (kind === 'dup') {
-      playTone(520, 0.14, 0);
-      playTone(520, 0.14, 0.18);
-    } else {
-      playTone(320, 0.25, 0, 'sawtooth');
-      playTone(180, 0.35, 0.22, 'sawtooth');
-    }
-  } catch (e) {
-    console.warn('Audio fallback failed', e);
+    parts = next;
   }
+  return parts;
 }
 
-function playSound(kind) {
-  const key = kind === 'err' ? 'err' : kind;
-  const a = audioMap[key];
-  if (a) {
-    try {
-      a.pause();
-      a.currentTime = 0;
-      a.volume = 1;
-      const p = a.play();
-      if (p && p.catch) {
-        p.catch(() => webBeep(kind));
-      }
-      return;
-    } catch {
-      // fallthrough
-    }
-  }
-  webBeep(kind);
+function shortEmail(email) {
+  const s = String(email || '');
+  const at = s.indexOf('@');
+  return at > 0 ? s.slice(0, at) : s;
 }
 
-function setBanner(text, type = 'info') {
-  if (!els.banner || !els.banner.isConnected) return;
-  els.banner.textContent = text || '';
-  els.banner.className = `scan-banner ${type}`;
-  clearTimeout(bannerTimer);
-  if (type === 'ok') {
-    bannerTimer = setTimeout(() => {
-      if (els.banner && els.banner.isConnected) {
-        els.banner.textContent = '';
-        els.banner.className = 'scan-banner';
-      }
-    }, 4000);
-  } else if (type === 'dup' || type === 'err') {
-    bannerTimer = setTimeout(() => {
-      if (els.banner && els.banner.isConnected) {
-        els.banner.textContent = '';
-        els.banner.className = 'scan-banner';
-      }
-    }, 6000);
-  }
+function userLabel(r) {
+  return r.user_full_name || r.user_login || r.created_by_short || shortEmail(r.created_by) || '—';
 }
 
-function addHistory(item) {
-  const hist = getHistory();
-  hist.unshift({ ...item, user: state.user?.email || '' });
-  setHistory(hist);
-  updateUI();
-}
-
-function scheduleRetry() {
-  if (retryTimer) return;
-  retryTimer = setTimeout(() => { retryTimer = null; processQueue(); }, 5000);
-}
-
-async function processQueue() {
-  if (processing) return;
-  if (!navigator.onLine) {
-    updateUI();
-    setBanner('НЕМАЄ ІНТЕРНЕТУ — пари в черзі', 'dup');
-    scheduleRetry();
-    return;
-  }
-
-  const initial = getQueue();
-  if (!initial.length) { updateUI(); return; }
-
-  processing = true;
-  updateUI();
-
-  while (true) {
-    const q = getQueue();
-    if (!q.length) break;
-    const item = q[0];
-
-    try {
-      const res = await api.saveParcelScan(
-        item.warehouse,
-        item.postal,
-        item.warehouse_id || null
-      );
-
-      setQueue(q.slice(1));
-
-      if (res?.ok) {
-        addHistory({
-          warehouse: res.warehouse_barcode,
-          postal: res.postal_code,
-          created_at: res.created_at
-        });
-        playSound('ok');
-        setBanner(`ЗБЕРЕЖЕНО: ${res.warehouse_barcode} / ${res.postal_code}`, 'ok');
-        toast('Збережено', 'success');
-      } else if (res?.duplicate) {
-        playSound('dup');
-        setBanner(res.message || 'ДУБЛІКАТ', 'dup');
-        toast(res.message || 'Дублікат', 'error');
-      } else {
-        playSound('err');
-        setBanner(res?.message || 'ПОМИЛКА', 'err');
-        toast(res?.message || 'Помилка', 'error');
-      }
-    } catch (e) {
-      console.error(e);
-      playSound('err');
-      setBanner('ПОМИЛКА ЗВ’ЯЗКУ — повтор через 5с', 'err');
-      scheduleRetry();
-      break;
-    }
-  }
-
-  processing = false;
-  updateUI();
-}
-
-function renderHistory() {
-  if (!els.historyBox || !els.historyBox.isConnected) return;
-
-  const hist = getHistory();
-  const latest = hist.slice(0, VISIBLE_HISTORY);
-
-  if (!latest.length) {
-    els.historyBox.replaceChildren(
-      h('div', { class: 'muted', style: 'padding: 6px 8px; font-size: 0.82rem;' }, 'Ще немає збережених пар')
-    );
-    return;
-  }
-
-  els.historyBox.replaceChildren(
-    h('div', { class: 'scan-history-mini' },
-      latest.map((x) => h('div', { class: 'scan-hist-row' },
-        h('span', { class: 'muted' }, fmtShortTime(x.created_at || x.ts)),
-        h('span', { class: 'mono' }, x.warehouse),
-        h('span', { class: 'mono' }, x.postal)
-      ))
-    )
-  );
-}
-
-function openHistoryDialog() {
-  const hist = getHistory();
-
-  const dlg = h('dialog', { style: 'width: min(680px, 96vw); padding: 16px;' });
-  const closeBtn = h('button', { type: 'button', class: 'btn sm', onclick: () => dlg.close() }, 'Закрити');
-
-  const body = hist.length
-    ? h('div', { class: 'table-wrap', style: 'max-height: 65vh; overflow: auto;' },
-        h('table', {},
-          h('thead', {}, h('tr', {},
-            h('th', {}, 'Час'),
-            h('th', {}, 'Складський ШК'),
-            h('th', {}, 'Поштовий ШК')
-          )),
-          h('tbody', {}, hist.map((x) => h('tr', {},
-            h('td', { class: 'muted' }, fmtTime(x.created_at || x.ts)),
-            h('td', { class: 'mono' }, x.warehouse),
-            h('td', { class: 'mono' }, x.postal)
-          )))
-        )
-      )
-    : h('p', { class: 'muted' }, 'Історія порожня');
-
-  dlg.append(
-    h('div', { class: 'row between', style: 'margin-bottom: 10px;' },
-      h('h3', { style: 'margin:0;' }, `Історія сканів (${hist.length})`),
-      closeBtn
-    ),
-    body
-  );
-
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
-}
-
-function updateUI() {
-  if (!els.statusBox || !els.statusBox.isConnected) return;
-
-  const q = getQueue();
-  const online = navigator.onLine;
-  const roleText = state.isAdmin ? 'Адмін' : 'Комірник';
-
-  els.statusBox.replaceChildren(
-    h('span', { class: 'badge brand' }, roleText),
-    h('span', { class: `badge ${online ? 'ok' : 'bad'}` }, online ? 'Онлайн' : 'Офлайн'),
-    h('span', { class: `badge ${q.length ? 'warn' : ''}` }, `У черзі: ${q.length}`),
-    processing ? h('span', { class: 'badge info' }, 'Синхронізація…') : null
-  );
-
-  renderHistory();
-}
-
-function clearFields() {
-  if (els.whInput) els.whInput.value = '';
-  if (els.postInput) els.postInput.value = '';
-  if (els.whInput) els.whInput.focus();
-}
-
-function normalizeFields() {
-  let wh = clean(els.whInput?.value);
-  let post = clean(els.postInput?.value);
-
-  if (isServiceWh(wh)) wh = wh.toUpperCase();
-
-  if (wh.length >= 14 && wh.length <= 18 && !post) {
-    post = wh;
-    wh = '';
-    if (els.whInput) els.whInput.value = '';
-    if (els.postInput) els.postInput.value = post;
-  }
-
-  if (post.length >= 7 && post.length <= 9 && !wh) {
-    wh = post;
-    post = '';
-    if (els.postInput) els.postInput.value = '';
-    if (els.whInput) els.whInput.value = wh;
-  }
-
-  return { wh, post };
-}
-
-function submitPair(wh, post) {
-  const all = [...getQueue(), ...getHistory()];
-
-  // Дублікат складського ШК — тільки якщо це НЕ службовий код
-  if (!isServiceWh(wh) && all.some((x) => x.warehouse === wh)) {
-    playSound('dup');
-    setBanner('ДУБЛІКАТ: цей складський ШК вже відскановано', 'dup');
-    toast('Цей складський ШК вже відскановано', 'error');
-    clearFields();
-    return;
-  }
-
-  // Поштовий ШК — завжди унікальний
-  if (all.some((x) => x.postal === post)) {
-    playSound('dup');
-    setBanner('ДУБЛІКАТ: цей поштовий ШК вже відскановано', 'dup');
-    toast('Цей поштовий ШК вже відскановано', 'error');
-    clearFields();
-    return;
-  }
-
-  const item = {
-    id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random())),
-    warehouse: wh,
-    postal: post,
-    warehouse_id: els.adminWhSelect ? (Number(els.adminWhSelect.value) || null) : null,
-    ts: Date.now()
+export function renderScansAdmin() {
+  const st = {
+    rows: [],
+    total: 0,
+    page: 0,
+    sortKey: 'created_at',
+    sortDir: 'desc',
+    timer: null,
+    loading: false
   };
 
-  setQueue([...getQueue(), item]);
-  updateUI();
-  clearFields();
-  setBanner('ВІДПРАВКА…', 'info');
-  processQueue();
-}
-
-function handleEnter(from) {
-  unlockAudio();
-  const { wh, post } = normalizeFields();
-
-  if (!wh && !post) return;
-
-  if (wh && !post) {
-    if (wh.length < 7 || wh.length > 9) {
-      playSound('err');
-      setBanner('ПОМИЛКА: складський ШК має бути 7–9 символів', 'err');
-      toast('Складський ШК має бути 7–9 символів', 'error');
-      els.whInput?.focus();
-      return;
-    }
-    if (from === 'wh') els.postInput?.focus();
-    else els.whInput?.focus();
-    return;
-  }
-
-  if (!wh && post) {
-    if (post.length < 14 || post.length > 18) {
-      playSound('err');
-      setBanner('ПОМИЛКА: поштовий ШК має бути 14–18 символів', 'err');
-      toast('Поштовий ШК має бути 14–18 символів', 'error');
-      els.postInput?.focus();
-      return;
-    }
-    if (from === 'post') els.whInput?.focus();
-    else els.postInput?.focus();
-    return;
-  }
-
-  if (wh.length < 7 || wh.length > 9) {
-    playSound('err');
-    setBanner('ПОМИЛКА: складський ШК має бути 7–9 символів', 'err');
-    toast('Складський ШК має бути 7–9 символів', 'error');
-    els.whInput?.focus();
-    return;
-  }
-
-  if (post.length < 14 || post.length > 18) {
-    playSound('err');
-    setBanner('ПОМИЛКА: поштовий ШК має бути 14–18 символів', 'err');
-    toast('Поштовий ШК має бути 14–18 символів', 'error');
-    els.postInput?.focus();
-    return;
-  }
-
-  submitPair(wh, post);
-}
-
-async function loadRecentFromServer() {
-  if (!state.user || !(state.isAdmin || state.isStorekeeper)) return;
-  if (getHistory().length > 0) return;
-
-  try {
-    const rows = await api.searchParcelScans('', 50);
-    const myEmail = String(state.user.email || '').toLowerCase();
-
-    const mapped = rows
-      .filter((r) => !r.created_by || String(r.created_by).toLowerCase() === myEmail)
-      .slice(0, MAX_HISTORY)
-      .map((r) => ({
-        warehouse: r.warehouse_barcode,
-        postal: r.postal_code,
-        created_at: r.created_at
-      }));
-
-    if (mapped.length) {
-      setHistory(mapped);
-      updateUI();
-    }
-  } catch (e) {
-    console.warn('Не вдалося підтягнути останні скани', e);
-  }
-}
-
-export function renderScannerView() {
-  els = {};
-
-  const profileWhId = state.profile?.warehouse_id || null;
-  const profileWh = state.warehouses.find((w) => Number(w.id) === Number(profileWhId));
-  const isStorekeeperOnly = state.isStorekeeper && !state.isAdmin;
-
-  if (isStorekeeperOnly && !profileWhId) {
-    return h('div', { class: 'card narrow' },
-      h('h2', {}, 'Склад не призначено'),
-      h('p', { class: 'muted' }, 'Склад не призначено. Зверніться до адміністратора.'),
-      h('button', { class: 'btn', type: 'button', onclick: () => api.signOut() }, 'Вийти')
-    );
-  }
-
-  const whInput = h('input', {
-    id: 'scanWarehouse',
-    class: 'scan-input',
-    placeholder: 'Складський ШК (7–9)',
-    autocomplete: 'off',
-    inputmode: 'text',
-    oninput: (e) => {
-      e.target.value = clean(e.target.value);
-      if (els.banner && (els.banner.className.includes('err') || els.banner.className.includes('dup'))) {
-        setBanner('', 'info');
-      }
-    },
-    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); handleEnter('wh'); } }
+  const queryInput = h('input', {
+    type: 'search',
+    placeholder: 'ШК (мін. 4 символи)…',
+    oninput: () => scheduleSearch()
   });
 
-  const postInput = h('input', {
-    id: 'scanPostal',
-    class: 'scan-input',
-    placeholder: 'Поштовий ШК (14–18)',
-    autocomplete: 'off',
-    inputmode: 'text',
-    oninput: (e) => {
-      e.target.value = clean(e.target.value);
-      if (els.banner && (els.banner.className.includes('err') || els.banner.className.includes('dup'))) {
-        setBanner('', 'info');
-      }
-    },
-    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); handleEnter('post'); } }
-  });
-
-  els.whInput = whInput;
-  els.postInput = postInput;
-
-  let adminWhSelect = null;
-  if (!profileWhId && state.isAdmin) {
-    adminWhSelect = h('select', {},
-      h('option', { value: '' }, '— Склад не вибрано —'),
-      ...state.warehouses.map((w) => h('option', { value: w.id }, w.display_name || w.name))
-    );
-    els.adminWhSelect = adminWhSelect;
-  }
-
-  const banner = h('div', { class: 'scan-banner', 'aria-live': 'polite' });
-  const statusBox = h('div', { class: 'row wrap', style: 'gap: 6px;' });
-  const historyBox = h('div', {});
-
-  els.banner = banner;
-  els.statusBox = statusBox;
-  els.historyBox = historyBox;
-
-  const submitBtn = h('button', {
-    class: 'btn primary block',
-    type: 'button',
-    onclick: () => handleEnter('post')
-  }, 'Зареєструвати пару');
-
-  const syncBtn = h('button', {
-    class: 'btn sm',
-    type: 'button',
-    onclick: () => { unlockAudio(); processQueue(); }
-  }, 'Синхронізувати чергу');
-
-  const historyBtn = h('button', {
-    class: 'btn sm',
-    type: 'button',
-    onclick: () => openHistoryDialog()
-  }, `Історія (${getHistory().length})`);
-
-  const content = h('div', { class: 'scan-shell stack' },
-    h('div', { class: 'card stack scan-card' },
-      h('div', { class: 'row between wrap', style: 'gap: 8px;' },
-        h('div', { class: 'scan-title-block' },
-          h('h2', {}, 'Сканування посилок'),
-          h('p', { class: 'muted' }, profileWh
-            ? `Склад: ${profileWh.display_name || profileWh.name}`
-            : 'Скануйте складський і поштовий ШК у будь-якому порядку.')
-        ),
-        h('div', { class: 'row wrap', style: 'gap: 6px;' },
-          syncBtn,
-          historyBtn
-        )
-      ),
-      statusBox,
-      adminWhSelect
-        ? h('label', { class: 'field' }, h('span', {}, 'Склад для сканів (адмін)'), adminWhSelect)
-        : null,
-      banner,
-      h('div', { class: 'scan-grid' },
-        h('label', { class: 'field' }, h('span', {}, 'Складський ШК (7–9 символів)'), whInput),
-        h('label', { class: 'field' }, h('span', {}, 'Поштовий ШК (14–18 символів)'), postInput)
-      ),
-      submitBtn
-    ),
-    h('div', { class: 'card stack scan-card' },
-      h('div', { class: 'row between', style: 'align-items: center;' },
-        h('h3', { style: 'margin: 0; font-size: 0.95rem;' }, 'Останні 3 пари'),
-        h('button', { class: 'btn sm', type: 'button', onclick: openHistoryDialog }, `Всі 50 (${getHistory().length})`)
-      ),
-      historyBox
+  const whSelect = h('select', { onchange: () => { st.page = 0; doSearch(); } },
+    h('option', { value: '' }, 'Усі склади'),
+    ...(state.warehouses || []).map((w) =>
+      h('option', { value: String(w.id) }, w.display_name || w.name)
     )
   );
 
-  setTimeout(() => {
-    updateUI();
-    unlockAudio();
-    whInput.focus();
-  }, 30);
+  const userInput = h('input', {
+    type: 'search',
+    placeholder: 'Користувач (логін / ПІБ / email)…',
+    oninput: () => scheduleSearch()
+  });
 
-  if (getQueue().length) processQueue();
-  loadRecentFromServer();
+  const fromInput = h('input', {
+    type: 'datetime-local',
+    onchange: () => { st.page = 0; doSearch(); }
+  });
 
-  window.addEventListener('online', () => { updateUI(); processQueue(); });
-  window.addEventListener('offline', updateUI);
-  window.addEventListener('pointerdown', unlockAudio, { once: true });
-  window.addEventListener('keydown', unlockAudio, { once: true });
+  const toInput = h('input', {
+    type: 'datetime-local',
+    onchange: () => { st.page = 0; doSearch(); }
+  });
 
-  return content;
+  const summary = h('p', { class: 'muted' }, 'Завантаження…');
+  const tbody = h('tbody');
+  const paginationBox = h('div', { class: 'row between wrap', style: 'gap: 8px; margin-top: 10px;' });
+
+  const columns = [
+    { key: 'created_at', label: 'Час (Київ)' },
+    { key: 'warehouse', label: 'Склад' },
+    { key: 'warehouse_barcode', label: 'Складський ШК' },
+    { key: 'postal_code', label: 'Поштовий ШК' },
+    { key: 'user', label: 'Користувач' }
+  ];
+
+  const thead = h('thead', {}, h('tr', {},
+    ...columns.map((col) => h('th', {
+      style: 'cursor: pointer; user-select: none; white-space: nowrap;',
+      title: 'Натисніть для сортування',
+      onclick: () => {
+        if (st.sortKey === col.key) {
+          st.sortDir = st.sortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          st.sortKey = col.key;
+          st.sortDir = 'desc';
+        }
+        st.page = 0;
+        doSearch();
+      }
+    }, `${col.label}${st.sortKey === col.key ? (st.sortDir === 'asc' ? ' ▲' : ' ▼') : ''}`))
+  ));
+
+  const table = h('div', { class: 'table-wrap' },
+    h('table', {}, thead, tbody)
+  );
+
+  function drawRows() {
+    if (!st.rows.length) {
+      tbody.replaceChildren(h('tr', {}, h('td', { colspan: 5, class: 'muted' }, 'Нічого не знайдено')));
+      return;
+    }
+
+    const rawQ = queryInput.value.trim();
+    const qs = [rawQ, clean(rawQ)].filter((x, i, a) => x && a.indexOf(x) === i);
+
+    tbody.replaceChildren(st.rows.map((r) => h('tr', {},
+      h('td', { class: 'muted' }, fmtTime(r.created_at)),
+      h('td', {}, r.warehouse_name || '—'),
+      h('td', { class: 'mono' }, highlight(r.warehouse_barcode, qs)),
+      h('td', { class: 'mono' }, highlight(r.postal_code, qs)),
+      h('td', {}, userLabel(r))
+    )));
+  }
+
+  function renderPagination() {
+    const totalPages = Math.max(1, Math.ceil(st.total / PAGE_SIZE));
+    const pageNum = st.page + 1;
+
+    const prevBtn = h('button', {
+      class: 'btn sm',
+      type: 'button',
+      disabled: st.page <= 0,
+      onclick: () => { if (st.page > 0) { st.page--; doSearch(); } }
+    }, '← Попередня');
+
+    const nextBtn = h('button', {
+      class: 'btn sm',
+      type: 'button',
+      disabled: st.page + 1 >= totalPages,
+      onclick: () => { if (st.page + 1 < totalPages) { st.page++; doSearch(); } }
+    }, 'Наступна →');
+
+    paginationBox.replaceChildren(
+      h('span', { class: 'muted', style: 'font-size: 0.82rem;' }, `Сторінка ${pageNum} з ${totalPages} · записів: ${st.total}`),
+      h('div', { class: 'row', style: 'gap: 6px;' }, prevBtn, nextBtn)
+    );
+  }
+
+  function buildParams() {
+    const rawQuery = queryInput.value.trim();
+    const q = rawQuery.length >= 4 ? rawQuery : '';
+    const wh = whSelect.value ? Number(whSelect.value) : null;
+    const usr = userInput.value.trim();
+    const fromVal = fromInput.value ? new Date(fromInput.value).toISOString() : null;
+    const toVal = toInput.value ? new Date(toInput.value).toISOString() : null;
+
+    return {
+      rawQuery,
+      query: q,
+      warehouseId: wh,
+      user: usr,
+      from: fromVal,
+      to: toVal
+    };
+  }
+
+  function validateParams(p) {
+    const hasOther = p.warehouseId || p.user || p.from || p.to;
+
+    if (p.rawQuery && p.rawQuery.length < 4 && !hasOther) {
+      summary.textContent = 'Для пошуку по ШК введіть мінімум 4 символи.';
+      return false;
+    }
+
+    if (p.from && p.to) {
+      const diff = new Date(p.to).getTime() - new Date(p.from).getTime();
+      if (diff < 0) {
+        toast('Початок періоду більший за кінець', 'error');
+        return false;
+      }
+      if (diff > 366 * 24 * 3600 * 1000) {
+        toast('Період занадто великий (максимум 1 рік)', 'error');
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  function scheduleSearch() {
+    clearTimeout(st.timer);
+    st.timer = setTimeout(() => {
+      const p = buildParams();
+      if (p.rawQuery && p.rawQuery.length < 4) {
+        const hasOther = p.warehouseId || p.user || p.from || p.to;
+        if (!hasOther) {
+          summary.textContent = 'Для пошуку по ШК введіть мінімум 4 символи.';
+          return;
+        }
+      }
+      st.page = 0;
+      doSearch();
+    }, 450);
+  }
+
+  async function doSearch() {
+    if (st.loading) return;
+
+    const p = buildParams();
+    if (!validateParams(p)) return;
+
+    st.loading = true;
+    summary.textContent = 'Пошук…';
+
+    try {
+      const res = await api.searchParcelScans({
+        query: p.query,
+        warehouseId: p.warehouseId,
+        user: p.user,
+        from: p.from,
+        to: p.to,
+        limit: PAGE_SIZE,
+        offset: st.page * PAGE_SIZE,
+        sortKey: st.sortKey,
+        sortDir: st.sortDir
+      });
+
+      st.rows = res.rows || [];
+      st.total = Number(res.total || 0);
+      drawRows();
+      renderPagination();
+
+      summary.textContent = st.total
+        ? `Знайдено записів: ${st.total}`
+        : 'Нічого не знайдено';
+    } catch (e) {
+      console.error(e);
+      summary.textContent = 'Помилка пошуку';
+      toast('Помилка пошуку', 'error');
+    } finally {
+      st.loading = false;
+    }
+  }
+
+  const searchBtn = h('button', {
+    class: 'btn primary sm',
+    type: 'button',
+    onclick: () => { st.page = 0; doSearch(); }
+  }, 'Шукати');
+
+  const resetBtn = h('button', {
+    class: 'btn sm',
+    type: 'button',
+    onclick: () => {
+      queryInput.value = '';
+      whSelect.value = '';
+      userInput.value = '';
+      fromInput.value = '';
+      toInput.value = '';
+      st.page = 0;
+      doSearch();
+    }
+  }, 'Скинути фільтри');
+
+  const recentBtn = h('button', {
+    class: 'btn sm',
+    type: 'button',
+    onclick: () => {
+      queryInput.value = '';
+      whSelect.value = '';
+      userInput.value = '';
+      fromInput.value = '';
+      toInput.value = '';
+      st.page = 0;
+      st.sortKey = 'created_at';
+      st.sortDir = 'desc';
+      doSearch();
+    }
+  }, 'Останні 100');
+
+  setTimeout(() => doSearch(), 0);
+
+  return h('div', { class: 'card stack' },
+    h('div', { class: 'row between wrap', style: 'gap: 8px;' },
+      h('h3', { style: 'margin: 0;' }, 'Пошук сканів ШК'),
+      h('div', { class: 'row wrap', style: 'gap: 6px;' }, searchBtn, recentBtn, resetBtn)
+    ),
+    h('div', { class: 'grid3' },
+      h('label', { class: 'field' }, h('span', {}, 'Пошук по ШК (мін. 4)'), queryInput),
+      h('label', { class: 'field' }, h('span', {}, 'Склад'), whSelect),
+      h('label', { class: 'field' }, h('span', {}, 'Користувач'), userInput)
+    ),
+    h('div', { class: 'grid2' },
+      h('label', { class: 'field' }, h('span', {}, 'Період з'), fromInput),
+      h('label', { class: 'field' }, h('span', {}, 'Період по'), toInput)
+    ),
+    summary,
+    table,
+    paginationBox
+  );
 }
