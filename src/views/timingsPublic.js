@@ -9,6 +9,7 @@ let currentSubTab = 'np';
 
 export function renderPublicTimings() {
   const view = $('#timingsView');
+  if (!view) return;
 
   const draw = () => {
     const subTabs = h('div', { class: 'row', style: 'margin-bottom: 20px; flex-wrap: wrap; gap: 8px;' },
@@ -24,7 +25,12 @@ export function renderPublicTimings() {
     else if (currentSubTab === 'store') content = renderStoreView(state.timings_store || []);
     else if (currentSubTab === 'dropshipping') content = renderDropshippingView(state.timings_dropshipping || []);
 
-    view.replaceChildren(h('div', { class: 'stack' }, subTabs, content));
+    const notice = !state.user
+      ? h('div', { class: 'card', style: 'padding: 10px 14px; font-size: 0.85rem;' },
+          'Контактні дані та адреси складів доступні після входу корпоративним акаунтом.')
+      : null;
+
+    view.replaceChildren(h('div', { class: 'stack' }, subTabs, notice, content));
   };
 
   draw();
