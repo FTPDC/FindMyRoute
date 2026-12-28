@@ -2,7 +2,15 @@ import '@fontsource-variable/inter';
 import './styles.css';
 import { $ } from './lib/dom.js';
 import { state } from './state.js';
-import { loadAll, getUser, onAuth, checkAdmin, checkStorekeeper, getMyProfile } from './lib/api.js';
+import {
+  loadAll,
+  getUser,
+  onAuth,
+  checkAdmin,
+  checkStorekeeper,
+  checkViewer,
+  getMyProfile
+} from './lib/api.js';
 import { kyivNow } from './lib/time.js';
 import { toast } from './ui.js';
 import { initSearch, renderSearch, refreshCountdowns } from './views/search.js';
@@ -22,17 +30,20 @@ async function applyUser(user) {
   state.user = user || null;
 
   if (state.user) {
-    const [adm, sk, prof] = await Promise.all([
+    const [adm, sk, vw, prof] = await Promise.all([
       checkAdmin().catch(() => false),
       checkStorekeeper().catch(() => false),
+      checkViewer().catch(() => false),
       getMyProfile().catch(() => null)
     ]);
     state.isAdmin = adm;
     state.isStorekeeper = sk;
+    state.isViewer = vw;
     state.profile = prof;
   } else {
     state.isAdmin = false;
     state.isStorekeeper = false;
+    state.isViewer = false;
     state.profile = null;
   }
 }
@@ -93,29 +104,29 @@ const tick = () => {
 tick();
 setInterval(tick, 30000);
 
+let authInitialized = false;
 let lastUserKey = null;
-let authBootstrapped = false;
-
-onAuth((user) => setTimeout(async () => {
-  const key = user?.id || null;
-  const changed = key !== lastUserKey;
-  lastUserKey = key;
-
-  if (!changed && authBootstrapped) return;
-  authBootstrapped = true;
-
-  await applyUser(user);
-  if (state.routes.length) await reload();
-  else await reload();
-}, 0));
 
 getUser()
   .then(async (u) => {
-    if (authBootstrapped) return;
-    authBootstrapped = true;
+    authInitialized = true;
     lastUserKey = u?.id || null;
     await applyUser(u);
+    await reload();
   })
-  .finally(async () => {
-    if (!state.routes.length) await reload();
+  .catch(async (e) => {
+    console.error(e);
+    authInitialized = true;
+    await reload();
   });
+
+onAuth((user) => setTimeout(async () => {
+  if (!authInitialized) return;
+
+  const key = user?.id || null;
+  if (key === lastUserKey) return;
+
+  lastUserKey = key;
+  await applyUser(user);
+  await reload();
+}, 0));
