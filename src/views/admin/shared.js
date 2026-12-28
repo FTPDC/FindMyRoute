@@ -38,22 +38,14 @@ export function loginCard() {
       btn.disabled = true;
 
       const fd = new FormData(form);
-      const rawLogin = val(fd, 'login');
+      const email = val(fd, 'email').toLowerCase();
       const password = String(fd.get('password') || '');
 
       try {
-        let email = rawLogin;
-
-        if (!rawLogin.includes('@')) {
-          const resolved = await api.resolveLogin(rawLogin.toLowerCase());
-          if (!resolved) throw new Error('LOGIN_NOT_FOUND');
-          email = resolved;
-        }
-
         await api.signIn(email, password);
         toast('Вхід виконано', 'success');
       } catch {
-        err.textContent = 'Невірний логін/email або пароль';
+        err.textContent = 'Невірний email або пароль';
         err.classList.remove('hidden');
         await new Promise((r) => setTimeout(r, 1200));
       }
@@ -62,13 +54,14 @@ export function loginCard() {
     }
   },
     h('label', { class: 'field' },
-      h('span', {}, 'Логін або Email'),
+      h('span', {}, 'Email'),
       h('input', {
-        name: 'login',
+        name: 'email',
+        type: 'email',
         required: true,
         autocomplete: 'username',
         maxlength: 100,
-        placeholder: 'test або user@domain'
+        placeholder: 'user@domain або test@fmr.local'
       })
     ),
     field('Пароль', 'password', '', {
