@@ -51,12 +51,6 @@ export const getMyProfile = async () => {
   return data || null;
 };
 
-export const resolveLogin = async (loginOrEmail) => {
-  const { data, error } = await supabase.rpc('resolve_login', { p_login: String(loginOrEmail || '') });
-  if (error) throw error;
-  return data || null;
-};
-
 export const saveParcelScan = async (warehouseBarcode, postalCode, warehouseId = null) => {
   const { data, error } = await supabase.rpc('save_parcel_scan', {
     p_warehouse_barcode: warehouseBarcode,
